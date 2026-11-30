@@ -15,7 +15,12 @@
   #home { background:var(--cream) radial-gradient(rgba(0,0,0,.05) 1px, transparent 1px) 0 0/14px 14px; padding:calc(env(safe-area-inset-top) + 10px) 18px calc(env(safe-area-inset-bottom) + 30px); }
   .top { display:flex; align-items:center; justify-content:space-between; }
   .icon { width:44px; height:44px; border-radius:14px; background:#fff; display:flex; align-items:center; justify-content:center; font-size:22px; box-shadow:0 3px 0 rgba(0,0,0,.08); }
-  .hearts { background:#fff; border-radius:999px; padding:8px 14px; font-size:20px; letter-spacing:2px; box-shadow:0 3px 0 rgba(0,0,0,.08); }
+  .tries { background:#fff; border-radius:16px; padding:7px 14px 9px; box-shadow:0 3px 0 rgba(0,0,0,.08); text-align:center; min-width:120px; }
+  .tries .tl { font-weight:900; font-size:11px; letter-spacing:1.6px; color:var(--dim); }
+  .tries .tl b { color:var(--ink); font-size:13px; letter-spacing:.5px; margin-left:4px; }
+  .tries .tbars { display:flex; gap:4px; margin-top:5px; justify-content:center; }
+  .tries .tbars i { display:block; width:22px; height:7px; border-radius:4px; background:var(--p); }
+  .tries .tbars i.used { background:#e6e2f0; }
   .chips { display:flex; gap:8px; justify-content:center; margin-top:8px; }
   .chip { background:#fff; border-radius:999px; padding:4px 12px; font-weight:900; font-size:13px; box-shadow:0 2px 0 rgba(0,0,0,.08); }
   h1.today { text-align:center; font-size:44px; margin:14px 0 12px; }
@@ -92,7 +97,7 @@
 <div id="home" class="screen on">
   <div class="top">
     <div class="icon" onclick="openSheet()">⚙️</div>
-    <div class="hearts" id="hearts"></div>
+    <div class="tries"><div class="tl">TRIES<b id="triesN"></b></div><div class="tbars" id="bars2"></div></div>
     <div class="icon" onclick="show('board');renderBoard()">🏆</div>
   </div>
   <div class="chips"><div class="chip" id="chipBest">Best —</div><div class="chip" id="chipRank">#— 🏆</div></div>
@@ -107,11 +112,11 @@
   <div class="podium" id="podium"></div>
   <div class="bestp"><div class="l">Best player</div><div class="n d" id="bestName"></div><div class="l" id="bestPts"></div></div>
 
-  <h2 class="d">More hearts</h2>
-  <div class="row"><div class="em">📺</div><div class="t"><b>Watch Dripple's video</b><span>+1 ❤️ once a day</span></div><div class="go" id="adBtn" onclick="watchAd()">WATCH</div></div>
-  <div class="row"><div class="em">💵</div><div class="t"><b>USD 1 = 1 ❤️ + USD 1 credit</b><span id="paidSub">Credit to spend on Range</span></div><div class="go" onclick="buy()">BUY</div></div>
-  <div class="row"><div class="em">⭐</div><div class="t"><b>Range Pass</b><span>+1 ❤️ every day</span></div><div class="go off" id="passTag">OFF</div></div>
-  <div class="row"><div class="em">🛍️</div><div class="t"><b>Order today</b><span>+1 ❤️ for any Range order</span></div><div class="go off" id="orderTag">NO</div></div>
+  <h2 class="d">More tries</h2>
+  <div class="row"><div class="em">📺</div><div class="t"><b>Watch Dripple's video</b><span>+1 try, once a day</span></div><div class="go" id="adBtn" onclick="watchAd()">WATCH</div></div>
+  <div class="row"><div class="em">💵</div><div class="t"><b>USD 1 = 1 try + USD 1 credit</b><span id="paidSub">Credit to spend on Range</span></div><div class="go" onclick="buy()">BUY</div></div>
+  <div class="row"><div class="em">⭐</div><div class="t"><b>Range Pass</b><span>+1 try every day</span></div><div class="go off" id="passTag">OFF</div></div>
+  <div class="row"><div class="em">🛍️</div><div class="t"><b>Order today</b><span>+1 try for any Range order</span></div><div class="go off" id="orderTag">NO</div></div>
 
 </div>
 
@@ -153,9 +158,9 @@
   <div class="d" style="font-size:24px">Test settings</div>
   <div style="color:var(--dim);font-weight:800;margin:4px 0 10px">Only in the test app.</div>
   <div style="font-weight:900;margin-top:8px">Today's game</div><div class="pick" id="pick"></div>
-  <div class="sw">I have Range Pass (+1 ❤️)<div class="tg" id="tgPass" onclick="toggle('pass')"></div></div>
-  <div class="sw">I ordered today (+1 ❤️)<div class="tg" id="tgOrder" onclick="toggle('ordered')"></div></div>
-  <button class="btn prac" style="font-size:18px" onclick="resetDay()">RESET TODAY'S HEARTS + SCORES</button>
+  <div class="sw">I have Range Pass (+1 try)<div class="tg" id="tgPass" onclick="toggle('pass')"></div></div>
+  <div class="sw">I ordered today (+1 try)<div class="tg" id="tgOrder" onclick="toggle('ordered')"></div></div>
+  <button class="btn prac" style="font-size:18px" onclick="resetDay()">RESET TODAY'S TRIES + SCORES</button>
   <button class="btn prac" style="font-size:18px" onclick="closeSheet();startReveal()">SHOW THE GAME REVEAL AGAIN</button>
   <button class="btn play" style="font-size:20px" onclick="closeSheet()">DONE</button>
 </div></div>
@@ -208,10 +213,10 @@ function av(r, cls) { return '<div class="av ' + (cls || "") + '" style="backgro
 
 function render() {
   fresh(); var g = G(), L = left(), A = allowed();
-  var h = ""; for (var i = 0; i < A; i++) h += i < (st.used || 0) ? "🤍" : "❤️"; $("hearts").textContent = h;
+  $("triesN").textContent = L + "/" + A; var h = ""; for (var i = 0; i < A; i++) h += '<i class="' + (i < A - L ? "used" : "") + '"></i>'; $("bars2").innerHTML = h;
   $("gname").textContent = g.name;
   var card = $("card"); var old = card.querySelector("iframe"); if (!old || old.dataset.g !== g.id) { if (old) old.remove(); var f = frame(g.id, "preview"); f.dataset.g = g.id; card.insertBefore(f, card.firstChild); }
-  $("playBtn").className = "btn play" + (L ? "" : " dis"); $("playSub").textContent = L ? "uses 1 ❤️ · " + L + " left" : "No hearts left today";
+  $("playBtn").className = "btn play" + (L ? "" : " dis"); $("playSub").textContent = L ? "uses 1 try · " + L + " left" : "No tries left today";
   var b = board(g.id), me = b.findIndex(function (r) { return r.you; });
   $("chipBest").textContent = st.best && st.best.game === g.id ? "Best " + fmt(g.id, st.best.v) : "Best —";
   $("chipRank").textContent = me >= 0 ? "#" + (me + 1) + " 🏆" : "#— 🏆";
@@ -248,7 +253,7 @@ function showResult(m, quit) {
   if (p.practice) { var r = 1; b.forEach(function (x) { if (!x.you && x.v > m.score) r++; }); $("rrank").textContent = "That would be #" + r + " today"; }
   else $("rrank").innerHTML = me >= 0 ? "You are <b>#" + (me + 1) + "</b> today" + (me < 10 ? " · prize: <b>" + LADDER[me] + "</b>" : "") : "Play again to get on the board";
   $("rprac").style.display = st.prac ? "none" : "block";
-  var L = left(); $("ragain").textContent = L ? "PLAY AGAIN (" + L + " ❤️)" : "NO HEARTS LEFT"; $("ragain").className = "btn play" + (L ? "" : " dis");
+  var L = left(); $("ragain").textContent = L ? "PLAY AGAIN · " + L + (L === 1 ? " TRY" : " TRIES") + " LEFT" : "NO TRIES LEFT"; $("ragain").className = "btn play" + (L ? "" : " dis");
   show("result");
 }
 window.addEventListener("message", function (e) { var m; try { m = JSON.parse(e.data); } catch (x) { return; }
@@ -266,7 +271,7 @@ function startReveal() {
     i++; if (i < steps) { delay *= 1.09; setTimeout(spin, delay); } else setTimeout(function () { var g = G(); $("selecting").style.display = "none"; $("found").style.display = "block";
       $("fname").textContent = g.name; $("fhelp").innerHTML = (g.q ? '<span class="d" style="color:var(--y);font-size:24px">' + g.q + "</span><br>" : "") + g.help; $("fpv").innerHTML = ""; $("fpv").appendChild(frame(g.id, "preview")); native({ type: "haptic", kind: "heavy" }); st.revealed = true; save(); render(); }, 500); })();
 }
-function watchAd() { if (st.ad) return; show("ad"); var n = 5, b = $("adDone"); b.className = "btn play dis"; (function c() { if (n > 0) { b.textContent = "+1 ❤️ in " + n; n--; setTimeout(c, 1000); } else { b.textContent = "COLLECT +1 ❤️"; b.className = "btn play"; } })(); }
+function watchAd() { if (st.ad) return; show("ad"); var n = 5, b = $("adDone"); b.className = "btn play dis"; (function c() { if (n > 0) { b.textContent = "+1 try in " + n; n--; setTimeout(c, 1000); } else { b.textContent = "COLLECT +1 TRY"; b.className = "btn play"; } })(); }
 function adDone() { if ($("adDone").className.indexOf("dis") >= 0) return; st.ad = true; save(); show("home"); render(); }
 function buy() { st.paid = (st.paid || 0) + 1; save(); render(); }
 function openSheet() { $("pick").innerHTML = GAMES.map(function (g) { return '<div class="' + (g.id === gameId() ? "on" : "") + '" onclick="st.game=\'' + g.id + '\';save();openSheet();render()">' + g.name + "</div>"; }).join("");
