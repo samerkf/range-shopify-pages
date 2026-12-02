@@ -1,0 +1,1732 @@
+<!doctype html>
+<html lang="en">
+<head><meta name="robots" content="noindex,nofollow" />
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>Dripple Path</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@500;600;700;800;900&display=swap" rel="stylesheet">
+<style>
+  :root { --navy:#1f2147; --navy-2:#4b4e78; }
+  html, body { margin:0; height:100%; overflow:hidden; background:#2a2b31; }
+  body { font-family:Figtree, system-ui, -apple-system, "Segoe UI", sans-serif; color:var(--navy);
+    -webkit-tap-highlight-color:transparent; user-select:none; -webkit-user-select:none; touch-action:manipulation; }
+  #c { position:fixed; inset:0; width:100%; height:100%; display:block; }
+  /* loading backdrop with a quiet three-dot loader; the start card waits for the first 3D frame and rises in with it,
+     so the first thing a player sees behind the card is always the lit hall, never an empty backdrop */
+  #fade { position:fixed; inset:0; background:radial-gradient(ellipse 90% 60% at 50% 38%, #4a4640 0%, #2f3036 55%, #24252b 100%); transition:opacity .6s ease; pointer-events:none; z-index:20; }
+  #fade.under { z-index:4; }
+  .card .btn.wait { animation:none; opacity:.72; }
+  #fade.off { opacity:0; }
+  #fade .ld { position:absolute; left:50%; top:52%; transform:translate(-50%, -50%); display:flex; gap:9px; }
+  #fade .ld i { width:7px; height:7px; border-radius:50%; background:#fff; opacity:.2; animation:ld 1.05s ease-in-out infinite; }
+  #fade .ld i:nth-child(2) { animation-delay:.16s; } #fade .ld i:nth-child(3) { animation-delay:.32s; }
+  @keyframes ld { 0%, 100% { opacity:.18; transform:scale(.8); } 45% { opacity:.8; transform:scale(1); } }
+  #start.boot { transition:none; }
+  #hud { position:fixed; inset:0; pointer-events:none; z-index:5; }
+  #shade { position:fixed; inset:0; pointer-events:none; z-index:3; background:radial-gradient(ellipse 125% 95% at 50% 46%, rgba(10,12,30,0) 58%, rgba(10,12,30,.3) 100%); }
+  #vig { position:fixed; inset:0; pointer-events:none; z-index:4; opacity:0; transition:opacity .5s ease;
+    background:radial-gradient(ellipse at 50% 55%, rgba(20,22,48,0) 40%, rgba(20,22,48,.55) 100%); }
+  #vig.on { opacity:1; }
+
+  /* top bar */
+  #tag { position:absolute; left:16px; top:calc(env(safe-area-inset-top, 0px) + 18px); background:#fff; color:var(--navy);
+    font-weight:800; font-size:11px; letter-spacing:.16em; padding:6px 10px 6px 11px; border-radius:999px;
+    box-shadow:0 4px 14px rgba(14,16,40,.18); }
+  #top { position:absolute; left:0; right:0; top:calc(env(safe-area-inset-top, 0px) + 8px); display:flex; flex-direction:column; align-items:center; transition:opacity .35s ease; }
+  #score { font-weight:800; font-size:62px; line-height:1; color:#fff; letter-spacing:-.03em; font-variant-numeric:tabular-nums;
+    text-shadow:0 2px 2px rgba(14,16,40,.25), 0 10px 30px rgba(14,16,40,.45); transform-origin:50% 60%; }
+  #score.bump { animation:bump .32s cubic-bezier(.3,1.7,.5,1); }
+  @keyframes bump { 0% { transform:scale(1.22); } 100% { transform:scale(1); } }
+  #ticks { display:flex; gap:4px; margin-top:8px; }
+  #ticks i { width:13px; height:4px; border-radius:2px; background:rgba(255,255,255,.38); box-shadow:0 1px 4px rgba(14,16,40,.25); transition:background .2s ease, transform .2s ease; }
+  #ticks i.on { background:#fff; }
+  #ticks.full i { background:#ffe7a3; transform:scaleY(1.4); }
+  .hidden { opacity:0 !important; }
+
+  #toast { position:absolute; left:50%; top:calc(env(safe-area-inset-top, 0px) + 104px); transform:translate(-50%, -10px) scale(.7); opacity:0;
+    background:#fff; color:var(--navy); border-radius:999px; padding:9px 18px 9px 10px; display:flex; align-items:center; gap:10px;
+    box-shadow:0 12px 30px rgba(14,16,40,.28); transition:opacity .25s ease, transform .35s cubic-bezier(.3,1.6,.5,1); white-space:nowrap; }
+  #toast.show { opacity:1; transform:translate(-50%, 0) scale(1); }
+  #toast b { background:var(--navy); color:#fff; font-weight:800; font-size:15px; border-radius:999px; padding:5px 10px; }
+  #toast span { font-weight:700; font-size:15px; }
+
+  .pop { position:absolute; transform:translate(-50%, -50%); font-weight:800; font-size:24px; color:#fff; pointer-events:none;
+    text-shadow:0 2px 3px rgba(14,16,40,.35), 0 6px 18px rgba(14,16,40,.35); animation:popup .8s cubic-bezier(.2,.8,.3,1) forwards; }
+  @keyframes popup { 0% { opacity:0; transform:translate(-50%, -20%) scale(.6); } 18% { opacity:1; transform:translate(-50%, -60%) scale(1.12); }
+    100% { opacity:0; transform:translate(-50%, -190%) scale(1); } }
+
+  /* cards */
+  .card { position:absolute; left:16px; right:16px; bottom:calc(env(safe-area-inset-bottom, 0px) + 20px); margin:0 auto; max-width:400px; box-sizing:border-box;
+    background:rgba(255,255,255,.97); border-radius:26px; padding:62px 22px 20px;
+    box-shadow:0 24px 60px rgba(14,16,40,.32), inset 0 1px 0 rgba(255,255,255,.8); text-align:center;
+    transition:opacity .35s ease, transform .45s cubic-bezier(.2,.9,.25,1); }
+  .card.off { opacity:0; transform:translateY(30px) scale(.98); }
+  .card h1 { font-size:30px; font-weight:800; letter-spacing:-.025em; margin:0; line-height:1.1; }
+  .card .q { font-size:17px; font-weight:600; margin:7px 0 0; color:var(--navy); opacity:.82; }
+  .card .help { font-size:14px; font-weight:500; line-height:1.45; margin:12px 4px 18px; color:#5d6080; }
+  .card .help em { font-style:normal; font-weight:700; }
+  .card .help .b { color:#2f57ef; } .card .help .r { color:#d42b2a; }
+  .card .btn { background:var(--navy); color:#fff; border-radius:16px; padding:16px 0; font-weight:700; font-size:17px; letter-spacing:.01em;
+    box-shadow:0 8px 18px rgba(31,33,71,.3); animation:breathe 1.8s ease-in-out infinite; }
+  @keyframes breathe { 0%,100% { transform:scale(1); } 50% { transform:scale(1.025); } }
+  .card .bottles { position:absolute; left:0; right:0; top:-74px; height:124px; pointer-events:none; }
+  .card .bottles img { position:absolute; bottom:0; height:122px; filter:drop-shadow(0 12px 10px rgba(14,16,40,.28)); }
+  .card .bottles .m { left:calc(50% - 64px); transform:rotate(-9deg); }
+  .card .bottles .r { left:calc(50% + 14px); transform:rotate(9deg); height:120px; }
+  .card .big { font-size:64px; font-weight:800; letter-spacing:-.03em; line-height:1; margin:10px 0 2px; font-variant-numeric:tabular-nums; }
+  .card .lbl { font-size:13px; font-weight:700; letter-spacing:.14em; color:#8a8ca6; text-transform:uppercase; margin-bottom:18px; }
+  #over { padding:18px 20px 16px; }
+  #over h1 { font-size:22px; letter-spacing:-.015em; }
+  #over .big { font-size:52px; margin:6px 0 0; }
+  #over .lbl { margin-bottom:10px; }
+  .card .why { font-size:14px; font-weight:500; color:#5d6080; margin:0 0 14px; }
+  .card .why b { font-weight:700; }
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="shade"></div>
+<div id="vig"></div>
+<div id="hud">
+  <div id="tag">DRIPPLE</div>
+  <div id="top" class="hidden">
+    <div id="score">0</div>
+    <div id="ticks"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+  </div>
+  <div id="toast"><b>+5</b><span>10 in a row</span></div>
+  <div id="start" class="card off boot">
+    <div class="bottles"><img class="m" src="../assets/cut_Marine.png" alt=""><img class="r" src="../assets/cut_Ruby.png" alt=""></div>
+    <h1>Dripple Path</h1>
+    <p class="q">Who has the sharpest eye?</p>
+    <p class="help">Tap anywhere to swing the arm: <em class="b">blue</em> goes left, <em class="r">red</em> goes right.</p>
+    <div class="btn">Tap to start</div>
+  </div>
+  <div id="over" class="card off">
+    <h1>Game over</h1>
+    <div class="big" id="final">0</div>
+    <div class="lbl">points</div>
+    <p class="why" id="why"></p>
+    <div class="btn">Tap to play again</div>
+  </div>
+</div>
+<div id="fade" class="under"><div class="ld"><i></i><i></i><i></i></div></div>
+<script>
+  // ?demo=1 (screenshots): no start card, from the very first paint (before the 3D module has even loaded)
+  if (/[?&]demo=1(&|$)/.test(location.search)) { document.getElementById('start').classList.add('off'); document.getElementById('top').classList.remove('hidden'); }
+</script>
+<script type="module">
+// Dripple Path, "Dripple factory" direction.
+// A bright Dripple filling line: bottles ride a long 3D conveyor toward the camera (high, long-lens camera so the
+// whole line reads), a motorised diverter arm at the split sends them to the blue Marine case (left) or the red Ruby
+// case (right). Every tap swings the arm. Two palletising robots work beside the line.
+// The way is decided exactly at the split: the last tap before a bottle reaches it counts.
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+
+const V3 = THREE.Vector3;
+const Q = new URLSearchParams(location.search);
+// start the font and image downloads before anything else (they overlap the environment and texture set-up)
+const EARLY = (() => {
+  const img = (src) => new Promise((res) => { const im = new Image(); im.onload = () => res(im); im.onerror = () => res(null); im.src = src; });
+  let fonts; try { fonts = Promise.all([document.fonts.load('700 100px Figtree'), document.fonts.load('800 100px Figtree')]).catch(() => null); } catch (e) { fonts = Promise.resolve(null); }
+  return { fonts, t: performance.now(), imgs: Promise.all([img('../assets/dripple_logo.png'), img('../assets/cut_Marine.png'), img('../assets/cut_Ruby.png')]) };
+})();
+const DEMO = Q.get('demo') === '1';
+const FAILAT = Q.has('failat') ? Math.max(1, +Q.get('failat') || 1) : 0;   // test hook: the autopilot plays a real run and mis-sorts bottle N
+const TAU = Math.PI * 2;
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const lerp = (a, b, t) => a + (b - a) * t;
+const rnd = (a, b) => a + Math.random() * (b - a);
+const easeOut = (x) => 1 - Math.pow(1 - x, 3);
+
+// ---------------------------------------------------------------- renderer, scene, camera
+const canvas = document.getElementById('c');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+// Android GPUs vary a lot: start at 1.5x and step up to the full ratio once frames prove cheap (see adaptRes)
+const DPR_MAX = Math.min(window.devicePixelRatio || 1, 2), ANDROID = /Android/i.test(navigator.userAgent || '');
+let DPR = Q.has('dpr') ? clamp(+Q.get('dpr') || 1, .75, 3) : ANDROID ? Math.min(DPR_MAX, 1.5) : DPR_MAX;
+renderer.setPixelRatio(DPR);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.NeutralToneMapping;
+renderer.toneMappingExposure = 1.12;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFShadowMap;
+const MAXA = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+// a software rasterizer (headless tests) is never a phone: adaptive resolution only runs on real GPUs
+const SOFT_GL = (() => { try { const gl = renderer.getContext(), e = gl.getExtension('WEBGL_debug_renderer_info'); return /swiftshader|llvmpipe|software/i.test(e ? gl.getParameter(e.UNMASKED_RENDERER_WEBGL) : ''); } catch (err) { return false; } })();
+
+const scene = new THREE.Scene();
+const FOGC = 0x3a332c;   // warm: the back of the hall recedes into a warm, darker haze (near things stay crisp and cool)
+scene.background = new THREE.Color(FOGC);
+scene.fog = new THREE.Fog(FOGC, 21, 50);
+
+// Product-shot studio environment: dark room, tall softbox strips left and right, a big soft top light and a cool
+// back strip. The strips give every glossy bottle a crisp vertical highlight down its side.
+function studioEnv() {
+  const s = new THREE.Scene(), lit = (c, k) => new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(k), side: THREE.DoubleSide });
+  const room = new THREE.Mesh(new THREE.BoxGeometry(34, 16, 34), new THREE.MeshBasicMaterial({ color: 0x46484f, side: THREE.BackSide }));
+  room.position.y = 5; s.add(room);
+  const fl = new THREE.Mesh(new THREE.PlaneGeometry(34, 34), new THREE.MeshBasicMaterial({ color: 0x6c6d70 })); fl.rotation.x = -Math.PI / 2; fl.position.y = -2; s.add(fl);
+  const card = (w, h, mat, x, y, z) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat); m.position.set(x, y, z); m.lookAt(0, .4, 0); s.add(m); };
+  card(1.0, 8, lit(0xfff6ea, 6), -6.2, 3, 3.2);     // key strip, front left
+  card(1.6, 8, lit(0xf2f6ff, 4.2), 6.4, 3, 2.2);    // fill strip, front right (the old fill light, baked)
+  card(1.2, 8, lit(0xdbe6ff, 6), -2.5, 3, -7.5);    // rim strips behind (the old rim lights, baked)
+  card(1.6, 8, lit(0xffe9d6, 5), 3.2, 3, -7.5);
+  const top = new THREE.Mesh(new THREE.PlaneGeometry(7, 4), lit(0xffffff, 2.6)); top.rotation.x = Math.PI / 2; top.position.set(0, 7.5, 0); s.add(top);
+  // light bars on the studio floor: a camera looking down at a vertical bottle sees the floor reflected in its sides,
+  // so these become the crisp highlight lines down both flanks of every bottle
+  for (const [x, k, c] of [[-3.7, 11, 0xfff4e6], [3.7, 8, 0xeef3ff], [-1.8, 3, 0xffffff], [1.8, 3, 0xffffff]]) {
+    const b = new THREE.Mesh(new THREE.PlaneGeometry(x * x > 4 ? .9 : .4, 16), lit(c, k)); b.rotation.x = -Math.PI / 2; b.position.set(x, -1.98, 1); s.add(b);
+  }
+  return s;
+}
+{
+  const pm = new THREE.PMREMGenerator(renderer);
+  scene.environment = pm.fromScene(studioEnv(), 0.015).texture;
+  pm.dispose();
+}
+scene.environmentIntensity = 0.62;
+
+const camera = new THREE.PerspectiveCamera(50, 1, 0.1, 90);
+const CAM = { pos: new V3(0, 8.6, 13), look: new V3(0, -.1, -3.6), vfov: 31, refAspect: 390 / 844 };   // high and long lens: the whole line reads, little size falloff
+function fit() {
+  const w = Math.max(1, innerWidth), h = Math.max(1, innerHeight);
+  renderer.setSize(w, h, false);
+  camera.aspect = w / h;
+  const hf = 2 * Math.atan(Math.tan(CAM.vfov * Math.PI / 360) * CAM.refAspect);
+  CAM.fov = camera.aspect < CAM.refAspect ? 2 * Math.atan(Math.tan(hf / 2) / camera.aspect) * 180 / Math.PI : CAM.vfov;
+  camera.fov = CAM.fov; camera.updateProjectionMatrix();
+}
+addEventListener('resize', fit);
+fit();
+
+// ---------------------------------------------------------------- lights: one shadowed stage spot on the line, dim surroundings
+const hemi = new THREE.HemisphereLight(0xeef2ff, 0x6d6860, 0.42); scene.add(hemi);
+const key = new THREE.SpotLight(0xfff1de, 5.0, 0, 0.5, 0.25, 0);
+key.position.set(-1.8, 15, 6.5); key.target.position.set(0, -1.3, -4.4);
+// light cookie: a soft lane of light over the line, the machine and the cases; the room around it falls off
+key.map = (() => { const [c, g] = cv(256, 256); g.fillStyle = 'rgb(30,30,30)'; g.fillRect(0, 0, 256, 256);
+  g.shadowColor = '#fff'; g.shadowBlur = 34; g.shadowOffsetX = 600; g.fillStyle = '#fff';
+  g.beginPath(); g.moveTo(128 - 15 - 600, 22); g.lineTo(128 + 15 - 600, 22); g.lineTo(128 + 44 - 600, 236); g.lineTo(128 - 44 - 600, 236); g.closePath(); g.fill();
+  g.shadowBlur = 0; g.shadowOffsetX = 0; const r = g.createRadialGradient(128, 160, 4, 128, 160, 50); r.addColorStop(0, 'rgba(255,255,255,.35)'); r.addColorStop(1, 'rgba(255,255,255,0)');
+  g.globalCompositeOperation = 'lighter'; g.fillStyle = r; g.fillRect(0, 0, 256, 256); g.globalCompositeOperation = 'source-over';
+  return TX(c, { srgb: false }); })();
+key.castShadow = true; key.shadow.mapSize.set(1024, 1024); key.shadow.camera.near = 8; key.shadow.camera.far = 36;
+key.shadow.bias = -0.0004; key.shadow.normalBias = 0.025; key.shadow.radius = 2;
+scene.add(key, key.target);
+// fill and the second rim now live in the studio environment above; one cheap unshadowed back light stays for the
+// crisp rim on the bottle lids and the paddle
+const rim = new THREE.DirectionalLight(0xd4e1ff, 1.1); rim.position.set(3.5, 4.5, -9); scene.add(rim);
+
+// ---------------------------------------------------------------- canvas helpers
+function cv(w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; return [c, c.getContext('2d')]; }
+function TX(c, o = {}) {
+  const t = new THREE.CanvasTexture(c);
+  if (o.srgb !== false) t.colorSpace = THREE.SRGBColorSpace;
+  if (o.wrap) t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  if (o.rep) t.repeat.set(o.rep[0], o.rep[1]);
+  t.anisotropy = MAXA; return t;
+}
+// film grain: one small noise tile made once, laid over each canvas with 'overlay' (no per-pixel loops at start-up)
+let noiseTile = null;
+function grain(g, w, h, amt) {
+  if (!noiseTile) { const [c, ng] = cv(128, 128), d = ng.createImageData(128, 128), p = d.data;
+    for (let i = 0; i < p.length; i += 4) { const v = Math.random() * 255; p[i] = p[i + 1] = p[i + 2] = v; p[i + 3] = 255; } ng.putImageData(d, 0, 0); noiseTile = c; }
+  g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'overlay'; g.globalAlpha = Math.min(1, amt / 180);
+  g.fillStyle = g.createPattern(noiseTile, 'repeat'); g.fillRect(0, 0, w, h); g.restore();
+}
+const hexRgb = (h) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
+
+const glowTex = (() => { const [c, g] = cv(128, 128); const r = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+  r.addColorStop(0, 'rgba(255,255,255,1)'); r.addColorStop(.22, 'rgba(255,255,255,.6)'); r.addColorStop(.55, 'rgba(255,255,255,.14)'); r.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = r; g.fillRect(0, 0, 128, 128); return TX(c); })();
+const blobTex = (() => { const [c, g] = cv(128, 128); const r = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+  r.addColorStop(0, 'rgba(0,0,0,.85)'); r.addColorStop(.45, 'rgba(0,0,0,.42)'); r.addColorStop(1, 'rgba(0,0,0,0)');
+  g.fillStyle = r; g.fillRect(0, 0, 128, 128); return TX(c, { srgb: false }); })();
+// soft rounded-rectangle contact shadow (fake ambient occlusion under boxes, legs and cases)
+const aoTex = (() => { const [c, g] = cv(128, 128); g.shadowColor = 'rgba(0,0,0,1)'; g.shadowBlur = 22; g.shadowOffsetX = 400; g.fillStyle = '#000';
+  g.beginPath(); g.roundRect ? g.roundRect(28 - 400, 28, 72, 72, 14) : g.rect(28 - 400, 28, 72, 72); g.fill(); return TX(c, { srgb: false }); })();
+const mAO = new THREE.MeshBasicMaterial({ map: aoTex, color: 0x000000, transparent: true, opacity: .62, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+const aoQuad = (w, d) => new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2);
+
+// The Dripple mark comes as black on white: key it to alpha and crop it once, then tint copies on the GPU canvas.
+let markKey = null;
+function markCanvas(img, color) {
+  if (!img) { // fallback: a simple ring if the logo could not load
+    const [c, g] = cv(200, 220); g.strokeStyle = color; g.lineWidth = 26; g.beginPath(); g.arc(100, 120, 70, 0, TAU); g.stroke(); return c; }
+  if (!markKey) {
+    const [c, g] = cv(img.width, img.height); g.drawImage(img, 0, 0);
+    const d = g.getImageData(0, 0, c.width, c.height), p = d.data; let x0 = 1e9, y0 = 1e9, x1 = -1, y1 = -1;
+    for (let y = 0; y < c.height; y++) for (let x = 0; x < c.width; x++) {
+      const i = (y * c.width + x) * 4, l = (p[i] * .3 + p[i + 1] * .59 + p[i + 2] * .11) / 255, a = clamp((1 - l) * 1.35 - .04, 0, 1);
+      p[i] = p[i + 1] = p[i + 2] = 0; p[i + 3] = a * 255;
+      if (a > .12) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+    }
+    g.putImageData(d, 0, 0);
+    const w = x1 - x0 + 1, h = y1 - y0 + 1, [o, og] = cv(w, h); og.drawImage(c, x0, y0, w, h, 0, 0, w, h); markKey = o;
+  }
+  const [c, g] = cv(markKey.width, markKey.height); g.drawImage(markKey, 0, 0);
+  g.globalCompositeOperation = 'source-in'; g.fillStyle = color; g.fillRect(0, 0, c.width, c.height); return c;
+}
+function fitFont(g, text, width, weight) { g.font = `${weight} 100px Figtree, system-ui, sans-serif`; const w = g.measureText(text).width; const s = 100 * width / w; g.font = `${weight} ${s}px Figtree, system-ui, sans-serif`; return s; }
+
+// ---------------------------------------------------------------- static geometry batching (few draw calls)
+const batches = new Map();
+function put(geo, mat, matrix, cast = true, recv = true) {
+  const k = mat.uuid + '|' + cast + '|' + recv; let b = batches.get(k);
+  if (!b) batches.set(k, b = { mat, cast, recv, geos: [] });
+  const g = geo.index ? geo.toNonIndexed() : geo.clone();
+  for (const n of Object.keys(g.attributes)) if (n !== 'position' && n !== 'normal' && n !== 'uv') g.deleteAttribute(n);
+  if (!g.attributes.uv) g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2));
+  if (!g.attributes.normal) g.computeVertexNormals();
+  g.clearGroups(); if (matrix) g.applyMatrix4(matrix); b.geos.push(g);
+}
+function flush(parent = scene) {
+  const out = [];
+  for (const b of batches.values()) { const m = new THREE.Mesh(mergeGeometries(b.geos, false), b.mat); m.castShadow = b.cast; m.receiveShadow = b.recv; parent.add(m); out.push(m); }
+  batches.clear(); return out;
+}
+const MX = (x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, sx = 1, sy = 1, sz = 1) =>
+  new THREE.Matrix4().compose(new V3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)), new V3(sx, sy, sz));
+const BOX = (w, h, d) => new THREE.BoxGeometry(w, h, d);
+// rounded, bevelled boxes for everything big and close: the soft edge catches a highlight like real folded sheet metal
+const RBOX = (w, h, d, r = .03, seg = 2) => new RoundedBoxGeometry(w, h, d, seg, Math.min(r, w / 2 - 1e-3, h / 2 - 1e-3, d / 2 - 1e-3));
+const CYL = (r, h, s = 16) => new THREE.CylinderGeometry(r, r, h, s);
+function rod(a, b, r, mat, seg = 10, cast = true) {
+  const d = new V3().subVectors(b, a), L = d.length();
+  const q = new THREE.Quaternion().setFromUnitVectors(new V3(0, 1, 0), d.normalize());
+  put(new THREE.CylinderGeometry(r, r, L, seg, 1), mat, new THREE.Matrix4().compose(a.clone().add(b).multiplyScalar(.5), q, new V3(1, 1, 1)), cast);
+}
+
+// ---------------------------------------------------------------- materials
+const mAlu = new THREE.MeshStandardMaterial({ color: 0xc9ced6, metalness: .85, roughness: .3 });
+const mSteel = new THREE.MeshStandardMaterial({ color: 0xdfe2e6, metalness: .92, roughness: .2 });
+const mWhite = new THREE.MeshStandardMaterial({ color: 0xf4f5f7, roughness: .42 });
+const mGrey = new THREE.MeshStandardMaterial({ color: 0x9aa0aa, roughness: .5, metalness: .3 });
+const mDark = new THREE.MeshStandardMaterial({ color: 0x2b2e35, roughness: .55, metalness: .25 });
+const mBlack = new THREE.MeshStandardMaterial({ color: 0x14161a, roughness: .45 });
+const mTunnel = new THREE.MeshStandardMaterial({ color: 0x101217, roughness: .9 });
+const mRack = new THREE.MeshStandardMaterial({ color: 0x262a35, roughness: .5, metalness: .4 });
+const mBeam = new THREE.MeshStandardMaterial({ color: 0x3a3f4c, roughness: .45, metalness: .45 });
+const mYellow = new THREE.MeshStandardMaterial({ color: 0xf0c232, roughness: .55 });
+const mRubber = new THREE.MeshStandardMaterial({ color: 0x17181c, roughness: .82 });
+const mBrushed = new THREE.MeshStandardMaterial({ color: 0xd4d8de, metalness: .9, roughness: .34 });   // map set in buildMachine
+const mLedW = new THREE.MeshBasicMaterial({ color: 0xeaf4ff, toneMapped: false });
+const COLS = [new THREE.Color('#3f6bff'), new THREE.Color('#ff3a34')];       // open-branch light: 0 blue (left), 1 red (right)
+const mLed = [new THREE.MeshBasicMaterial({ color: 0x3a3d44, toneMapped: false }), new THREE.MeshBasicMaterial({ color: 0x3a3d44, toneMapped: false })];
+const LEDC = COLS.map((c) => c.clone().multiplyScalar(1.6));   // open-side LED strips run hot (full, slightly over-driven colour)
+const LED_OFF = new THREE.Color(0x3a3d44);
+
+// ---------------------------------------------------------------- layout
+const BW = .64, HB = BW / 2;                 // belt width
+const FLOOR = -2.0;                          // floor height (belt top is y = 0)
+// A long line: ~9.8 u of open belt between the filler mouth and the split, so even at the top speed (~11.9 u/s) a
+// bottle is in plain view for ~0.82 s before its way is decided.
+const Z0 = -10.9, TL = -Z0;                  // bottles appear at z = Z0 inside the filler; the split is at z = 0
+const CURT = -9.8;                           // filler front / curtain
+const MACH = { top: 1.86, W: 1.22, headY: 1.6 };   // filler size: top, half width, lit header centre
+const WALLZ = -13.4;                         // brand wall behind the filler
+const TRUNK_END = -0.3;
+const TH = 22 * Math.PI / 180, SN = Math.sin(TH), CS = Math.cos(TH);
+const DIR = [new V3(-SN, 0, CS), new V3(SN, 0, CS)];   // 0 = left (blue Marine), 1 = right (red Ruby)
+const PHI = [-TH, TH];
+const T0 = HB / Math.tan(TH);                // where the branch belts start (along their own direction)
+const VZ = HB / SN;                          // inner corner between the branches (flap pivot)
+const BR_END = 1.62;
+// bottles are modelled at real proportions in design units and drawn at BS: ~95-100 CSS px tall at the split on a
+// 390 x 844 phone (~190 px in a 2x screenshot), ~70 px as they leave the filler
+const BS = .95;
+const CRW = .98 * BS, CRD = .68 * BS, CRH = .92 * BS;   // case outer size (bottles show only lid and shoulder above the rim)
+const CR_T = BR_END + CRD / 2 + .19;         // crate centre along the branch direction
+const TABLE_Y = -1.12;                       // case base height
+const BRM = [0, 1].map((k) => MX(0, 0, 0, 0, PHI[k], 0));
+const SLOTS = [[0, -.155 * BS], [1, -.155 * BS], [2, -.155 * BS], [0, .155 * BS], [1, .155 * BS], [2, .155 * BS]];
+
+// ---------------------------------------------------------------- textures that do not need the logo
+function beltTexture() {
+  const [c, g] = cv(256, 256);
+  g.fillStyle = '#25272c'; g.fillRect(0, 0, 256, 256);
+  grain(g, 256, 256, 14);
+  // two chevron ribs per tile, apex toward the travel direction (canvas bottom = toward the camera / crate)
+  for (const y0 of [40, 168]) {
+    for (const [col, off, lw] of [['rgba(0,0,0,.55)', 7, 20], ['#3d4047', 0, 18], ['rgba(255,255,255,.16)', -6, 4]]) {
+      g.strokeStyle = col; g.lineWidth = lw; g.lineCap = 'round'; g.beginPath();
+      g.moveTo(14, y0 + off); g.lineTo(128, y0 + 52 + off); g.lineTo(242, y0 + off); g.stroke();
+    }
+  }
+  g.fillStyle = 'rgba(255,255,255,.05)'; g.fillRect(0, 0, 8, 256); g.fillRect(248, 0, 8, 256);
+  const t = TX(c, { wrap: true }); return t;
+}
+const BT = .46;   // belt texture tile length (units)
+const beltTexT = beltTexture(), beltTexB = beltTexture();
+const mBeltT = new THREE.MeshStandardMaterial({ map: beltTexT, roughness: .78, metalness: .05 });
+// one material per branch (same moving texture) so the closed branch can dim down while the open one stays lit
+const mBeltBr = [0, 1].map(() => new THREE.MeshStandardMaterial({ map: beltTexB, roughness: .78, metalness: .05 }));
+
+function chevronTexture() {
+  const [c, g] = cv(128, 256); g.clearRect(0, 0, 128, 256);
+  for (const y0 of [32, 160]) {
+    g.shadowColor = 'rgba(255,255,255,1)'; g.shadowBlur = 18; g.strokeStyle = 'rgba(255,255,255,1)'; g.lineWidth = 22; g.lineCap = 'round'; g.lineJoin = 'round';
+    g.beginPath(); g.moveTo(16, y0); g.lineTo(64, y0 + 44); g.lineTo(112, y0); g.stroke(); g.stroke();
+  }
+  return TX(c, { wrap: true });
+}
+const chevTex = chevronTexture();
+
+// polished concrete: warm light grey, soft trowel clouds, aggregate specks and a saw-cut joint at the tile edge
+function floorTexture() {
+  const S = 512, [c, g] = cv(S, S);
+  g.fillStyle = '#aaa59c'; g.fillRect(0, 0, S, S);
+  for (let i = 0; i < 300; i++) {
+    const x = Math.random() * S, y = Math.random() * S, r = 10 + Math.random() * 56, a = Math.random() * .05, tone = Math.random() < .55 ? '60,52,44' : '255,250,240';
+    const gr = g.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, `rgba(${tone},${a})`); gr.addColorStop(1, `rgba(${tone},0)`); g.fillStyle = gr; g.fillRect(x - r, y - r, 2 * r, 2 * r);
+  }
+  for (let i = 0; i < 900; i++) { g.fillStyle = Math.random() < .5 ? 'rgba(70,62,54,.22)' : 'rgba(255,255,255,.2)'; const r = .6 + Math.random() * 1.3; g.fillRect(Math.random() * S, Math.random() * S, r, r); }
+  grain(g, S, S, 10);
+  g.fillStyle = 'rgba(40,36,32,.55)'; g.fillRect(0, 0, S, 3); g.fillRect(0, 0, 3, S);
+  g.fillStyle = 'rgba(255,255,255,.22)'; g.fillRect(0, 3, S, 1); g.fillRect(3, 0, 1, S);
+  return TX(c, { wrap: true, rep: [15, 15] });
+}
+// a soft streak for floor reflections: bright at the far end (under the object), fading toward the camera
+function streakTexture() {
+  const [c, g] = cv(64, 256); const v = g.createLinearGradient(0, 0, 0, 256);
+  v.addColorStop(0, 'rgba(255,255,255,0)'); v.addColorStop(.06, 'rgba(255,255,255,1)'); v.addColorStop(.35, 'rgba(255,255,255,.45)'); v.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = v; g.fillRect(0, 0, 64, 256);
+  g.globalCompositeOperation = 'destination-in'; const h = g.createLinearGradient(0, 0, 64, 0);
+  h.addColorStop(0, 'rgba(0,0,0,0)'); h.addColorStop(.25, 'rgba(0,0,0,1)'); h.addColorStop(.75, 'rgba(0,0,0,1)'); h.addColorStop(1, 'rgba(0,0,0,0)');
+  g.fillStyle = h; g.fillRect(0, 0, 64, 256); return TX(c);
+}
+// brushed stainless: fine horizontal streaks
+function brushedTexture() {
+  const [c, g] = cv(256, 64); g.fillStyle = '#c9cdd3'; g.fillRect(0, 0, 256, 64);
+  for (let i = 0; i < 260; i++) { g.fillStyle = Math.random() < .5 ? 'rgba(255,255,255,.18)' : 'rgba(60,64,70,.14)'; g.fillRect(Math.random() * 256 - 40, Math.random() * 64, 30 + Math.random() * 140, 1); }
+  return TX(c, { wrap: true });
+}
+// a rounded-rectangle glow ring (used for the open case's rim light and the fail light pool)
+function ringTexture() {
+  const [c, g] = cv(256, 256); g.clearRect(0, 0, 256, 256);
+  g.shadowColor = '#fff'; g.shadowBlur = 26; g.strokeStyle = '#fff'; g.lineWidth = 16;
+  g.beginPath(); g.roundRect ? g.roundRect(48, 48, 160, 160, 18) : g.rect(48, 48, 160, 160); g.stroke(); g.stroke(); return TX(c);
+}
+// wooden pallet top / side
+function palletTexture() {
+  const [c, g] = cv(256, 256); g.fillStyle = '#3a2f24'; g.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 7; i++) { const x = 4 + i * 36.5; const gr = g.createLinearGradient(x, 0, x + 30, 0); gr.addColorStop(0, '#b88d5f'); gr.addColorStop(1, '#a37a4f'); g.fillStyle = gr; g.fillRect(x, 0, 30, 256);
+    for (let k = 0; k < 9; k++) { g.fillStyle = 'rgba(90,60,30,.18)'; g.fillRect(x + Math.random() * 28, 0, 1, 256); } }
+  grain(g, 256, 256, 16); return TX(c);
+}
+function plateTexture() {
+  const [c, g] = cv(128, 128);
+  g.fillStyle = '#b9bdc3'; g.fillRect(0, 0, 128, 128);
+  for (let y = 0; y < 128; y++) { g.fillStyle = `rgba(255,255,255,${Math.random() * .08})`; g.fillRect(0, y, 128, 1); }
+  for (const [x, y] of [[32, 32], [96, 32], [32, 96], [96, 96], [64, 64], [0, 64], [64, 0]]) {
+    const r = g.createRadialGradient(x - 3, y - 4, 1, x, y, 11); r.addColorStop(0, '#ffffff'); r.addColorStop(.5, '#9ea3aa'); r.addColorStop(1, '#5d6269');
+    g.fillStyle = r; g.beginPath(); g.arc(x, y, 9, 0, TAU); g.fill(); if (x === 0) { g.beginPath(); g.arc(128, y, 9, 0, TAU); g.fill(); } if (y === 0) { g.beginPath(); g.arc(x, 128, 9, 0, TAU); g.fill(); }
+  }
+  return TX(c, { wrap: true, rep: [5, 5] });
+}
+function kraftTexture() {
+  const [c, g] = cv(256, 256);
+  g.fillStyle = '#b48a5c'; g.fillRect(0, 0, 256, 256);
+  for (let x = 0; x < 256; x += 6) { g.fillStyle = 'rgba(80,50,20,.09)'; g.fillRect(x, 0, 2, 256); }
+  grain(g, 256, 256, 16);
+  const gr = g.createLinearGradient(0, 0, 0, 256); gr.addColorStop(0, 'rgba(255,240,220,.12)'); gr.addColorStop(1, 'rgba(40,20,0,.28)'); g.fillStyle = gr; g.fillRect(0, 0, 256, 256);
+  return TX(c);
+}
+
+// ---------------------------------------------------------------- bottle geometry (real proportions)
+const BOT = { R: .15, BH: .99, BOOT: .125 };
+const BOTTLE_H = (BOT.BH + .134) * BS, BRAD = BOT.R * BS;   // drawn height and radius (collisions use BRAD)
+function bodyGeometry() {
+  const { R, BH, BOOT } = BOT;
+  const P = [[0, 0], [.134, 0], [.149, .003], [.1556, .013], [.1556, BOOT - .012], [.1548, BOOT - .003], [.1503, BOOT + .002], [R, BOOT + .012],
+    [R, BH - .05], [.1488, BH - .031], [.1448, BH - .017], [.1375, BH - .006], [.128, BH], [0, BH]];
+  const g = new THREE.LatheGeometry(P.map((p) => new THREE.Vector2(p[0], p[1])), 48, Math.PI, TAU);
+  const pos = g.attributes.position, uv = g.attributes.uv;
+  for (let i = 0; i < pos.count; i++) uv.setY(i, pos.getY(i) / BH);
+  return g;
+}
+function lidGeometry() {
+  const y0 = BOT.BH + .03;
+  const P = [[0, y0], [.129, y0], [.1335, y0 + .007], [.1335, y0 + .086], [.1295, y0 + .098], [.118, y0 + .104], [0, y0 + .104]];
+  const lid = new THREE.LatheGeometry(P.map((p) => new THREE.Vector2(p[0], p[1])), 40);
+  const strap = new THREE.TorusGeometry(.054, .0125, 8, 24, Math.PI * 1.3); strap.rotateZ(Math.PI * .35); strap.translate(-.118, y0 + .056, 0);
+  const hinge = new THREE.BoxGeometry(.028, .05, .052); hinge.translate(.138, y0 + .05, 0);
+  const parts = [lid, strap, hinge].map((g) => { const n = g.index ? g.toNonIndexed() : g; n.deleteAttribute('uv'); return n; });
+  return mergeGeometries(parts, false);
+}
+const ringGeo = new THREE.CylinderGeometry(.1285, .1285, .032, 40); ringGeo.translate(0, BOT.BH + .015, 0);
+
+function bottleCanvas(kind, mark) {
+  const W = 512, H = 1024, [c, g] = cv(W, H);
+  const bootY = (1 - BOT.BOOT / BOT.BH) * H;
+  const gr = g.createLinearGradient(0, 0, 0, bootY);
+  if (kind === 1) { // Ruby
+    gr.addColorStop(0, '#e2302f'); gr.addColorStop(.42, '#d92c2b'); gr.addColorStop(.6, '#cb2723'); gr.addColorStop(.7, '#a42324');
+    gr.addColorStop(.8, '#5a2627'); gr.addColorStop(.9, '#3a2526'); gr.addColorStop(1, '#332324');
+  } else {            // Marine
+    gr.addColorStop(0, '#f6f6f8'); gr.addColorStop(.3, '#f2f3f8'); gr.addColorStop(.5, '#dfe3f8'); gr.addColorStop(.64, '#c3cbf5');
+    gr.addColorStop(.8, '#8a9df4'); gr.addColorStop(.93, '#5a78f5'); gr.addColorStop(1, '#4a6ef5');
+  }
+  g.fillStyle = gr; g.fillRect(0, 0, W, bootY);
+  g.fillStyle = kind === 1 ? '#c82623' : '#2f57ef'; g.fillRect(0, bootY, W, H - bootY);
+  g.fillStyle = 'rgba(0,0,0,.22)'; g.fillRect(0, bootY - 1, W, 3);
+  grain(g, W, H, 3);
+  // brand: mark + lowercase wordmark on the front (u = 0.5)
+  const pu = W / (TAU * BOT.R), pv = H / BOT.BH;  // canvas px per unit around / along the body
+  const mh = .145 * BOT.BH * pv, mw = mh * mark.width / mark.height * (pu / pv);
+  const cx = W / 2, my = .245 * H;
+  g.drawImage(mark, cx - mw / 2, my - mh / 2, mw, mh);
+  g.fillStyle = kind === 1 ? '#151515' : '#2346e6'; g.textAlign = 'center'; g.textBaseline = 'alphabetic';
+  fitFont(g, 'dripple.', .165 * pu, 700);
+  g.save(); g.translate(cx, 0); g.scale(1, pv / pu); g.fillText('dripple.', 0, (.392 * H) / (pv / pu)); g.restore();
+  return c;
+}
+function roughCanvas() {
+  const [c, g] = cv(32, 256); g.fillStyle = 'rgb(96,96,96)'; g.fillRect(0, 0, 32, 256);
+  const by = (1 - BOT.BOOT / BOT.BH) * 256; g.fillStyle = 'rgb(215,215,215)'; g.fillRect(0, by, 32, 256 - by); return c;
+}
+
+// ---------------------------------------------------------------- state
+const S = { mode: DEMO ? 'demo' : 'attract', score: 0, made: 0, streak: 0, spawned: 0, side: 1, alive: true, started: false };
+let preroll = false, t = 0, frame = 0, spawnT = .8, vBase = 3.35, beltMul = 1, overT = 0, shake = 0, punch = 0, ledBoost = 0, signBoost = 0;
+const bottles = [];
+let flapAng = 0, flapVel = 0, ledPulse = 0;
+const ARM = { L: .84, T: .025 };   // paddle length and half thickness (set when built)
+
+// ---------------------------------------------------------------- build everything (after fonts + logo)
+let IM, blobIM, paths, crates, flap, curtain, chev, lanes, laneChev, sign, display, andon, lampGlow, parts, signGlow, failHull;
+
+let pendingStart = false;
+const BOOT = { t0: performance.now() };   // boot timings (read by tests; never logged)
+async function init() {
+  // fonts get at most ~1.2 s from the moment they were requested (the canvas text falls back to the system face)
+  const fontWait = Promise.race([EARLY.fonts, new Promise((r) => setTimeout(r, Math.max(0, 1200 - (performance.now() - EARLY.t))))]);
+  const [[logo, imMarine, imRuby]] = await Promise.all([EARLY.imgs, fontWait]);
+  const markBlack = markCanvas(logo, '#151515'), markCobalt = markCanvas(logo, '#2346e6'), markWhite = markCanvas(logo, '#ffffff');
+
+  BOOT.assets = performance.now() - BOOT.t0;
+  buildRoom(markWhite);
+  buildMachine(markBlack);
+  buildLightboxes([imMarine, imRuby], markBlack);
+  buildLine();
+  buildPallets(markWhite, markBlack);
+  crates = [0, 1].map((k) => [makeCrate(k, markWhite), makeCrate(k, markWhite)]);
+  crates.forEach((cs) => { cs[0].state = 'home'; placeCrate(cs[0]); cs[1].state = 'parked'; placeCrate(cs[1]); });
+  buildBottles(markBlack, markCobalt);
+  buildFx();
+  flush();
+  paths = [makePath(0), makePath(1)];
+  setSide(1, true); andonSet(0);
+  // shaders compile on the driver's threads (KHR_parallel_shader_compile) while the CPU pre-runs the line
+  let compiled = null; try { if (renderer.extensions.has('KHR_parallel_shader_compile')) compiled = renderer.compileAsync(scene, camera); } catch (e) { compiled = null; }
+  // the line is already running when the page appears (no empty belt on load); a coarse 30 Hz pre-run is plenty
+  preroll = true; const pre = Q.has('pre') ? +Q.get('pre') : S.mode === 'demo' ? 9 : 6;
+  for (let i = 0; i < pre * 30; i++) { t += 1 / 30; update(1 / 30); }
+  preroll = false; BOOT.built = performance.now() - BOOT.t0;
+  if (compiled) { try { await Promise.race([compiled, new Promise((r) => setTimeout(r, 1500))]); } catch (e) { /* render compiles anyway */ } }
+  requestAnimationFrame(loop);
+}
+
+// ---------------------------------------------------------------- room: floor, slatted brand wall, sign
+function buildRoom(markWhite) {
+  // the floor takes little ambient light, so the stage spot paints a lane of light along the line and the room falls off
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(60, 60), new THREE.MeshStandardMaterial({ map: floorTexture(), roughness: .36, metalness: 0, envMapIntensity: .55 }));
+  floor.rotation.x = -Math.PI / 2; floor.position.y = FLOOR; floor.receiveShadow = true; scene.add(floor);
+  // depth: the far half of the hall falls off warmer and darker toward the brand wall (drawn before the other floor
+  // decals, so the reflections and light pools still add on top of it)
+  {
+    const [dc, dg] = cv(8, 256), gr = dg.createLinearGradient(0, 0, 0, 256);
+    gr.addColorStop(0, 'rgba(255,255,255,.66)'); gr.addColorStop(.4, 'rgba(255,255,255,.34)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+    dg.fillStyle = gr; dg.fillRect(0, 0, 8, 256);
+    const L = -3.2 - WALLZ, dark = new THREE.Mesh(new THREE.PlaneGeometry(30, L).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: TX(dc), color: 0x22160b, transparent: true, depthWrite: false }));
+    dark.position.set(0, FLOOR + .003, WALLZ + L / 2); dark.renderOrder = -1; scene.add(dark);
+  }
+  // safety lane lines
+  for (const s of [-1, 1]) { put(BOX(.1, .004, 20), mYellow, MX(s * 2.55, FLOOR + .002, -5.5), false, true); }
+  put(BOX(5.2, .004, .1), mYellow, MX(0, FLOOR + .002, 3.55), false, true);
+  // polished-floor reflections: soft additive streaks under the lightboxes and the white machine
+  const sTex = streakTexture();
+  const streak = (col, op) => new THREE.MeshBasicMaterial({ map: sTex, color: col, transparent: true, opacity: op, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false });
+  const stB = streak(0xc9d6ff, .3), stR = streak(0xffcdc4, .3), stW = streak(0xfff8ee, .2), stH = streak(0xffe6c4, .34);
+  const sq = (w, L) => new THREE.PlaneGeometry(w, L).rotateX(-Math.PI / 2);
+  put(sq(1.35, 6.2), stB, MX(-2.6, FLOOR + .007, WALLZ + .15 + 3.1), false, false);
+  put(sq(1.35, 6.2), stR, MX(2.6, FLOOR + .007, WALLZ + .15 + 3.1), false, false);
+  for (const s of [-1, 1]) put(sq(.62, 4.6), stW, MX(s * .69, FLOOR + .007, CURT + 2.3), false, false);
+  put(sq(5.2, 3.2), stW, MX(0, FLOOR + .007, WALLZ + .1 + 1.6), false, false);
+  // the lit header and the white filler front mirrored in the polished floor: a warm sheen running toward the camera
+  put(sq(2.5, 5.6), stH, MX(0, FLOOR + .008, CURT + .1 + 2.8), false, false);
+  // back wall: graphite panel + real 3D warm-taupe slats (one instanced mesh)
+  const WZ = WALLZ;
+  put(BOX(64, 16, .2), new THREE.MeshStandardMaterial({ color: 0x24262d, roughness: .9 }), MX(0, FLOOR + 8, WZ - .1), false, true);
+  const slatMat = new THREE.MeshStandardMaterial({ color: 0x4d4741, roughness: .6, metalness: .05 });
+  const n = 300, slats = new THREE.InstancedMesh(BOX(.075, 13, .07), slatMat, n), m = new THREE.Matrix4();
+  for (let i = 0; i < n; i++) { m.makeTranslation(-16.45 + i * .11, FLOOR + 6.5, WZ + .035); slats.setMatrixAt(i, m); }
+  slats.receiveShadow = true; scene.add(slats);
+  // skirting + top light trough
+  put(BOX(64, .3, .3), mDark, MX(0, FLOOR + .15, WZ + .1), false, true);
+  // brand sign: white face-lit letters with a soft halo
+  const [c, g] = cv(1024, 320); g.scale(.5, .5);
+  const mh = 420, mw = mh * markWhite.width / markWhite.height;
+  fitFont(g, 'dripple.', 1100, 700); const tw = g.measureText('dripple.').width;
+  const total = mw + 70 + tw, x0 = (2048 - total) / 2;
+  const draw = () => { g.drawImage(markWhite, x0, 320 - mh / 2, mw, mh); g.fillStyle = '#ffffff'; g.textBaseline = 'alphabetic'; g.fillText('dripple.', x0 + mw + 70, 320 + 150); };
+  g.shadowColor = 'rgba(255,248,235,.9)'; g.shadowBlur = 35; draw(); g.shadowBlur = 11; draw(); g.shadowBlur = 0; draw();
+  const signTex = TX(c);
+  // it is the filler's lit header (the wall above the line stays dark so the score reads on it)
+  sign = new THREE.Mesh(new THREE.PlaneGeometry(1.8, 1.8 * 320 / 1024), new THREE.MeshBasicMaterial({ map: signTex, transparent: true, depthWrite: false, toneMapped: false, fog: false }));
+  sign.position.set(0, MACH.headY, CURT + .07); scene.add(sign);
+  signGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: 0xfff1dc, transparent: true, opacity: .22, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }));
+  signGlow.position.set(0, MACH.headY, CURT + .3); signGlow.scale.set(3.6, 1.2, 1); scene.add(signGlow);
+  // soft stage beams from ceiling spots (additive, very faint), like a product-launch set
+  const [bc, bg] = cv(64, 256); const bgr = bg.createLinearGradient(0, 0, 0, 256);
+  bgr.addColorStop(0, 'rgba(255,255,255,0)'); bgr.addColorStop(.18, 'rgba(255,255,255,.6)'); bgr.addColorStop(.5, 'rgba(255,255,255,.22)'); bgr.addColorStop(.72, 'rgba(255,255,255,0)'); bgr.addColorStop(1, 'rgba(255,255,255,0)');
+  bg.fillStyle = bgr; bg.fillRect(0, 0, 64, 256);
+  // single-sided: only the half of each cone facing the camera is drawn (half the overdraw of before)
+  const beamMat = new THREE.MeshBasicMaterial({ map: TX(bc), color: 0xfff4e2, transparent: true, opacity: .075, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.FrontSide, fog: false });
+  for (const [x, z, r] of [[0, .1, .9], [-1.3, 2.4, .85], [1.3, 2.4, .85], [0, -4.4, .8], [0, -8.4, .8]]) {
+    const cone = new THREE.CylinderGeometry(.12, r, 7.5, 24, 1, true);
+    put(cone, beamMat, MX(x, FLOOR + 3.75 + .2, z), false, false);
+  }
+  // soft pools of studio light on the floor
+  const poolMat = new THREE.MeshBasicMaterial({ map: glowTex, color: 0xfff6e8, transparent: true, opacity: .16, depthWrite: false, blending: THREE.AdditiveBlending });
+  for (const [x, z, s] of [[0, -2.8, 6], [0, -6.8, 5.5], [0, -10.6, 5]]) put(new THREE.PlaneGeometry(s, s).rotateX(-Math.PI / 2), poolMat, MX(x, FLOOR + .006, z), false, false);
+}
+
+// ---------------------------------------------------------------- the filler machine at the far end, with tanks
+function buildMachine(markBlack) {
+  const zf = CURT, zb = CURT - 1.45, zc = (zf + zb) / 2, d = zf - zb, top = MACH.top, ox = .37, W = MACH.W;
+  // body: rounded white sheet-metal panels around the tunnel (far away: they take shadows but do not cast any)
+  for (const s of [-1, 1]) {
+    put(RBOX(W - ox, top - FLOOR, d, .05), mWhite, MX(s * (ox + (W - ox) / 2), (top + FLOOR) / 2, zc), false, true);
+    put(RBOX(.05, top - FLOOR, .05, .02), mSteel, MX(s * W, (top + FLOOR) / 2, zf + .01), false, true);       // corner posts
+    // panel seams: one horizontal shut line over the kick plate, one at door height, one vertical door edge + handle
+    for (const y of [FLOOR + .56, .34]) put(BOX(W - ox - .06, .009, .006), mDark, MX(s * (ox + (W - ox) / 2), y, zf + .002), false, false);
+    put(BOX(.009, 1.6, .006), mDark, MX(s * (ox + (W - ox) * .5), -.47, zf + .002), false, false);
+    put(RBOX(.026, .3, .03, .012, 1), mSteel, MX(s * (ox + (W - ox) * .5 + .07), -.3, zf + .016), false, false);
+  }
+  put(RBOX(2 * ox + .02, top - 1.3, d, .04), mWhite, MX(0, (top + 1.3) / 2, zc), false, true);
+  put(RBOX(2 * ox + .02, -.24 - FLOOR, d, .04), mWhite, MX(0, (-.24 + FLOOR) / 2, zc), false, true);
+  put(RBOX(2 * W + .1, .07, d + .1, .03), mSteel, MX(0, top + .035, zc), false, true);                    // top cap
+  put(RBOX(2 * W + .06, .14, d + .06, .03), mDark, MX(0, FLOOR + .07, zc), false, true);                   // plinth
+  put(aoQuad(2 * W + .9, d + .9), mAO, MX(0, FLOOR + .004, zc), false, false);
+  // brushed-steel kick plate along the bottom of the front
+  mBrushed.map = brushedTexture(); mBrushed.map.repeat.set(3, 1);
+  put(RBOX(2 * W - .02, .38, .03, .012, 1), mBrushed, MX(0, FLOOR + .34, zf + .012), false, true);
+  // rubber gasket framing the tunnel mouth
+  const gk = .05, gy0 = -.27, gy1 = 1.33;
+  for (const s of [-1, 1]) put(RBOX(gk, gy1 - gy0 + gk, .05, .02), mRubber, MX(s * (ox + gk / 2 - .01), (gy0 + gy1) / 2, zf + .02), false, false);
+  put(RBOX(2 * ox + 2 * gk - .02, gk, .05, .02), mRubber, MX(0, gy1, zf + .02), false, false);
+  put(RBOX(2 * ox + 2 * gk - .02, gk * .7, .05, .015), mRubber, MX(0, gy0, zf + .02), false, false);
+  // tunnel inside
+  put(BOX(2 * ox, 1.3, .05), mTunnel, MX(0, .65, zb + .3), false, true);
+  for (const s of [-1, 1]) put(BOX(.02, 1.3, d - .3), mTunnel, MX(s * (ox - .01), .65, zc + .15), false, true);
+  put(BOX(2 * ox, .02, d - .3), mTunnel, MX(0, 1.29, zc + .15), false, true);
+  put(BOX(2 * ox - .1, .02, .05), mLedW, MX(0, 1.265, zf - .25), false, false);       // tunnel light
+  // front panel: display (left) and brand plate (top)
+  const [c, g] = cv(512, 300);
+  display = { c, g, tex: null };
+  drawDisplay(true);
+  display.tex = TX(c);
+  const disp = new THREE.Mesh(new THREE.PlaneGeometry(.5, .29), new THREE.MeshBasicMaterial({ map: display.tex, toneMapped: false }));
+  disp.position.set(-(ox + W) / 2, .86, zf + .024); scene.add(disp);
+  put(RBOX(.58, .37, .03, .02), mDark, MX(-(ox + W) / 2, .86, zf + .008), false, false);
+  // lit brand header across the top of the front: dark smoked glass in a steel frame, the sign itself is set in buildRoom
+  put(RBOX(2 * W - .1, .44, .05, .02), mSteel, MX(0, MACH.headY, zf + .012), false, false);
+  put(RBOX(2 * W - .16, .39, .04, .015), new THREE.MeshStandardMaterial({ color: 0x0d0f15, roughness: .12, metalness: .3 }), MX(0, MACH.headY, zf + .022), false, false);
+  // control buttons on the right block
+  put(RBOX(.3, .4, .03, .02), mGrey, MX((ox + W) / 2, .8, zf + .01), false, false);
+  put(CYL(.045, .04, 20).rotateX(Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x2fbf6a, roughness: .35 }), MX((ox + W) / 2 - .07, .9, zf + .035));
+  put(CYL(.045, .04, 20).rotateX(Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0xf2f2f2, roughness: .35 }), MX((ox + W) / 2 + .07, .9, zf + .035));
+  put(CYL(.06, .05, 20).rotateX(Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0xd9262a, roughness: .35 }), MX((ox + W) / 2, .7, zf + .04));
+  put(CYL(.08, .02, 20).rotateX(Math.PI / 2), mYellow, MX((ox + W) / 2, .7, zf + .02));
+  // andon light tower on the top right corner
+  const ax = W + .16, ay = top - .62;   // on a bracket off the right side (clear of the score bar)
+  put(BOX(.2, .03, .05), mSteel, MX(W + .08, ay + .05, zf - .2)); put(CYL(.018, .1, 10), mSteel, MX(ax, ay + .08, zf - .2));
+  andon = ['#33d17a', '#ffb020', '#ff3b30'].map((col, i) => {
+    const m = new THREE.Mesh(CYL(.055, .085, 20), new THREE.MeshStandardMaterial({ color: col, emissive: col, emissiveIntensity: .15, roughness: .3, transparent: true, opacity: .92 }));
+    m.position.set(ax, ay + .19 + i * .09, zf - .2); scene.add(m); return m;
+  });
+  put(CYL(.057, .02, 20), mDark, MX(ax, ay + .14, zf - .2)); put(CYL(.046, .03, 20), mDark, MX(ax, ay + .435, zf - .2));
+}
+// two tall backlit product panels on the brand wall: Marine on the left, Ruby on the right (same sides as their cases)
+function buildLightboxes(imgs, markBlack) {
+  for (const k of [0, 1]) {
+    const W = 512, H = 1100, [c, g] = cv(W, H);
+    const gr = g.createLinearGradient(0, 0, 0, H);
+    if (k) { gr.addColorStop(0, '#fff6f4'); gr.addColorStop(.6, '#ffe1dc'); gr.addColorStop(1, '#f7c3bb'); }
+    else { gr.addColorStop(0, '#f6f8ff'); gr.addColorStop(.6, '#dfe5ff'); gr.addColorStop(1, '#c3cdfb'); }
+    g.fillStyle = gr; g.fillRect(0, 0, W, H);
+    const rg = g.createRadialGradient(W / 2, H * .5, 10, W / 2, H * .5, W * .7); rg.addColorStop(0, 'rgba(255,255,255,.85)'); rg.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = rg; g.fillRect(0, 0, W, H);
+    const im = imgs[k];
+    if (im) {
+      const bh = H * .66, bw = bh * im.width / im.height, bx = W / 2 - bw / 2, by = H * .13;
+      g.fillStyle = 'rgba(20,22,40,.16)'; g.beginPath(); g.ellipse(W / 2, by + bh - 4, bw * .62, 16, 0, 0, TAU); g.fill();
+      g.drawImage(im, bx, by, bw, bh);
+    }
+    g.fillStyle = k ? '#b51f1d' : '#1f43d6'; g.textAlign = 'center'; g.font = '800 64px Figtree, system-ui, sans-serif';
+    if ('letterSpacing' in g) g.letterSpacing = '18px';
+    g.fillText(k ? 'RUBY' : 'MARINE', W / 2 + 9, H * .9);
+    if ('letterSpacing' in g) g.letterSpacing = '0px';
+    const tex = TX(c), x = (k ? 1 : -1) * 2.6, y = -.05, w = 1.3, h = w * H / W;
+    const panel = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: tex, toneMapped: false, fog: false }));
+    panel.position.set(x, y, WALLZ + .16); scene.add(panel);
+    put(RBOX(w + .1, h + .1, .12, .03), mAlu, MX(x, y, WALLZ + .08), false, true);
+    put(RBOX(w + .1, .04, .5, .015, 1), mDark, MX(x, y - h / 2 - .1, WALLZ + .3), false, true);
+    const glow = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 3.2).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: glowTex, color: COLS[k], transparent: true, opacity: .22, depthWrite: false, blending: THREE.AdditiveBlending }));
+    glow.position.set(x, FLOOR + .008, WALLZ + .8); glow.scale.set(1, 1, .6); scene.add(glow);
+  }
+}
+function drawDisplay(running) {
+  const { g } = display; const W = 512, H = 300;
+  g.fillStyle = '#0c1220'; g.fillRect(0, 0, W, H);
+  const gr = g.createLinearGradient(0, 0, 0, H); gr.addColorStop(0, 'rgba(90,120,255,.16)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(0, 0, W, H);
+  g.fillStyle = '#ffffff'; g.font = '700 54px Figtree, system-ui, sans-serif'; g.textBaseline = 'alphabetic'; g.fillText('dripple.', 30, 82);
+  g.fillStyle = 'rgba(255,255,255,.55)'; g.font = '600 26px Figtree, system-ui, sans-serif'; g.fillText('PACKING  ·  LINE 01', 30, 128);
+  g.fillStyle = running ? '#33d17a' : '#ff3b30'; g.beginPath(); g.arc(44, 186, 12, 0, TAU); g.fill();
+  g.font = '800 34px Figtree, system-ui, sans-serif'; g.fillText(running ? 'RUNNING' : 'STOPPED', 68, 198);
+  g.fillStyle = 'rgba(255,255,255,.12)'; g.fillRect(30, 236, 452, 14);
+  g.fillStyle = running ? '#4a6ef5' : '#ff3b30'; g.fillRect(30, 236, running ? 452 * clamp(.12 + (S.made % 10) / 10, 0, 1) : 452, 14);
+  if (display.tex) display.tex.needsUpdate = true;
+}
+
+// ---------------------------------------------------------------- conveyors, transfer plate, diverter arm
+function conveyor(base, z0, z1, beltMat, ledMat, rails = [1, 1], railFrom = z0) {
+  const L = z1 - z0, zc = (z0 + z1) / 2, T = (m) => base.clone().multiply(m), P = (x, y, z) => new V3(x, y, z).applyMatrix4(base);
+  const bg = new THREE.PlaneGeometry(BW, L); bg.rotateX(-Math.PI / 2);
+  const belt = new THREE.Mesh(bg, beltMat); belt.applyMatrix4(T(MX(0, 0, zc))); belt.receiveShadow = true; scene.add(belt);
+  beltMat.map.repeat.set(1, L / BT);
+  for (const s of [-1, 1]) {
+    put(RBOX(.05, .21, L, .018), mAlu, T(MX(s * (HB + .025), -.08, zc)));
+    put(BOX(.014, .034, L), ledMat, T(MX(s * (HB + .054), -.045, zc)), false, false);
+    if (ledMat !== mLedW) put(BOX(.026, .006, L - .04), ledMat, T(MX(s * (HB + .025), .028, zc)), false, false);
+    put(BOX(.006, .012, L), mDark, T(MX(s * (HB + .052), -.13, zc)), false, false);
+  }
+  put(RBOX(BW + .04, .1, L, .03), mDark, T(MX(0, -.23, zc)));
+  put(CYL(.05, BW + .02, 20).rotateZ(Math.PI / 2), mSteel, T(MX(0, -.05, z1)));        // end drum
+  const n = Math.max(2, Math.round(L / 1.6) + 1);
+  for (let i = 0; i < n; i++) {
+    const z = z0 + .25 + (L - .5) * i / (n - 1);
+    for (const s of [-1, 1]) { put(BOX(.055, -FLOOR - .28, .055), mAlu, T(MX(s * (HB - .03), (FLOOR - .28) / 2, z))); put(BOX(.13, .03, .13), mDark, T(MX(s * (HB - .03), FLOOR + .015, z))); }
+    put(aoQuad(BW + .5, .5), mAO, T(MX(0, FLOOR + .004, z)), false, false);
+    put(BOX(BW - .06, .04, .04), mAlu, T(MX(0, FLOOR + .5, z)));
+  }
+  // bottle guide rails on posts
+  const RX = BRAD + .035;
+  for (const s of [-1, 1]) {
+    if (!rails[s < 0 ? 0 : 1]) continue;
+    rod(P(s * RX, .36, railFrom), P(s * RX, .36, z1 - .02), .016, mSteel, 10, false);
+    const np = Math.max(2, Math.round((z1 - railFrom) / 1.4) + 1);
+    for (let i = 0; i < np; i++) {
+      const z = railFrom + .12 + (z1 - railFrom - .24) * i / (np - 1);
+      rod(P(s * (HB + .06), -.02, z), P(s * (HB + .06), .36, z), .014, mAlu, 6, false);
+      rod(P(s * (HB + .06), .36, z), P(s * RX, .36, z), .01, mAlu, 6, false);
+    }
+  }
+  return belt;
+}
+
+function buildLine() {
+  // main line, from inside the filler to the transfer plate
+  conveyor(new THREE.Matrix4(), Z0 - .7, TRUNK_END, mBeltT, mLedW, [1, 1], CURT + .15);
+  // branch belts toward the cases
+  for (const k of [0, 1]) conveyor(BRM[k], T0, BR_END, mBeltBr[k], mLed[k], [1, 1], T0 + .42);
+  // transfer plate between the main line and the branches (ball-transfer deck)
+  const outer = (k) => DIR[k].clone().multiplyScalar(T0).add(new V3(k ? CS : -CS, 0, -SN).multiplyScalar(HB));
+  const L0 = outer(0), R0 = outer(1);
+  const sh = new THREE.Shape(); sh.moveTo(-HB, .3); sh.lineTo(HB, .3); sh.lineTo(R0.x, -R0.z); sh.lineTo(0, -VZ); sh.lineTo(L0.x, -L0.z); sh.closePath();
+  const pg = new THREE.ExtrudeGeometry(sh, { depth: .05, bevelEnabled: false }); pg.rotateX(-Math.PI / 2); pg.translate(0, -.044, 0);
+  const plateTex = plateTexture();
+  const plate = new THREE.Mesh(pg, new THREE.MeshStandardMaterial({ map: plateTex, metalness: .75, roughness: .32 })); plate.receiveShadow = true; plate.castShadow = true; scene.add(plate);
+  put(RBOX(.9, .16, .9, .04), mDark, MX(0, -.15, .2));
+  for (const x of [-.3, .3]) put(BOX(.055, -FLOOR - .2, .055), mAlu, MX(x, (FLOOR - .2) / 2, .2));
+  put(aoQuad(1.1, .55), mAO, MX(0, FLOOR + .004, .2), false, false);
+  // guide walls along the outer edges of the plate
+  for (const [a, b] of [[new V3(-HB, 0, -.3), L0], [new V3(HB, 0, -.3), R0]]) {
+    const dx = b.x - a.x, dz = b.z - a.z, L = Math.hypot(dx, dz), ang = Math.atan2(dx, dz), sx = Math.sign(a.x);
+    put(RBOX(.05, .21, L, .018), mAlu, MX((a.x + b.x) / 2 + sx * .025, -.08, (a.z + b.z) / 2, 0, ang, 0));
+    rod(new V3(a.x - sx * .13, .36, a.z), new V3(b.x - sx * .13 * CS, .36, b.z), .016, mSteel, 10, false);
+    const lm = mLed[sx < 0 ? 0 : 1];
+    put(BOX(.014, .034, L), lm, MX((a.x + b.x) / 2 + sx * .058, -.045, (a.z + b.z) / 2, 0, ang, 0), false, false);
+    put(BOX(.026, .006, L - .02), lm, MX((a.x + b.x) / 2 + sx * .025, .028, (a.z + b.z) / 2, 0, ang, 0), false, false);
+  }
+  // the open route lights up across the transfer plate: a lane in the target colour with chevrons running along it,
+  // starting just before the split and bending into the open branch (one ribbon per side, only the open one is lit).
+  // Tinted, not additive: on the bright steel plate an additive red would wash out to pink.
+  laneChev = laneChevTexture(); const fade = laneFadeTexture();
+  lanes = [0, 1].map((k) => {
+    const geo = laneGeometry(k);
+    const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: laneChev, alphaMap: fade, color: COLS[k], transparent: true, opacity: 0,
+      depthWrite: false, toneMapped: false, side: THREE.DoubleSide }));
+    m.position.y = .012; m.renderOrder = 2; m.visible = false; scene.add(m); return m;
+  });
+  laneChev.repeat.set(1, lanes[0].geometry.userData.len / .5);
+  // light chevrons on the open branch, over a soft pool of the same colour (the open way reads at a glance)
+  chev = [0, 1].map((k) => {
+    const L = BR_END - T0 - .25, g = new THREE.PlaneGeometry(BW * .62, L); g.rotateX(-Math.PI / 2);
+    const tex = chevTex.clone(); tex.repeat.set(1, L / .5); tex.needsUpdate = true;
+    const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ map: tex, color: COLS[k].clone().multiplyScalar(1.9), transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
+    m.applyMatrix4(BRM[k].clone().multiply(MX(0, .009, T0 + .15 + L / 2))); m.renderOrder = 2; scene.add(m);
+    const pg = new THREE.PlaneGeometry(BW * 1.9, L + .9); pg.rotateX(-Math.PI / 2);
+    const pool = new THREE.Mesh(pg, new THREE.MeshBasicMaterial({ map: glowTex, color: COLS[k], transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
+    pool.applyMatrix4(BRM[k].clone().multiply(MX(0, .006, T0 + .1 + L / 2))); pool.renderOrder = 2; scene.add(pool);
+    m.userData.pool = pool; return m;
+  });
+  // the diverter: a static graphite motor drum with a chrome hub cap and a lamp ring (the open side's colour), and a
+  // rotating bevelled paddle with a rubber bumper nose. The paddle stays neutral; its only colour is an LED arrow
+  // set into both faces that runs toward the hub, i.e. into the open branch.
+  flap = new THREE.Group(); flap.position.set(0, 0, VZ); scene.add(flap);
+  const mGraph = new THREE.MeshStandardMaterial({ color: 0x7d828c, metalness: .45, roughness: .3 });
+  const mChrome = new THREE.MeshStandardMaterial({ color: 0xf4f6f9, metalness: 1, roughness: .12 });
+  const mRubber = new THREE.MeshStandardMaterial({ color: 0x141518, roughness: .86 });
+  const lathe = (P, seg = 40) => new THREE.LatheGeometry(P.map((p) => new THREE.Vector2(p[0], p[1])), seg);
+  const base = new THREE.Mesh(lathe([[0, 0], [.15, 0], [.155, .012], [.155, .06], [.142, .072], [0, .072]]), mGraph); base.castShadow = base.receiveShadow = true; flap.add(base);
+  // chrome bezel with a glossy glowing lamp dome on top: the open side's colour reads from above as well as the side
+  const capM = new THREE.Mesh(lathe([[.084, .405], [.112, .405], [.119, .412], [.119, .432], [.11, .442], [.084, .442]]), mChrome); capM.castShadow = true; flap.add(capM);
+  const domeMat = new THREE.MeshStandardMaterial({ color: 0x000000, emissive: COLS[1], emissiveIntensity: 1.5, roughness: .12, metalness: 0, toneMapped: false });
+  const dome = new THREE.Mesh(new THREE.SphereGeometry(.09, 32, 12, 0, TAU, 0, Math.PI / 2), domeMat); dome.scale.y = .85; dome.position.y = .43; flap.add(dome);
+  const lampMat = new THREE.MeshBasicMaterial({ color: COLS[1], toneMapped: false });
+  const lamp = new THREE.Mesh(new THREE.TorusGeometry(.112, .015, 8, 40).rotateX(Math.PI / 2), lampMat); lamp.position.y = .398; flap.add(lamp);
+  lampGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: COLS[1], transparent: true, opacity: .95, depthWrite: false, blending: THREE.AdditiveBlending }));
+  lampGlow.position.y = .52; lampGlow.scale.set(.85, .85, 1); lampGlow.renderOrder = 5; flap.add(lampGlow);
+  flap.userData.lampMat = lampMat; flap.userData.domeMat = domeMat;
+  const arm = new THREE.Group(); flap.add(arm); flap.userData.arm = arm;
+  const AL = Math.hypot(.41, VZ - .12);
+  ARM.L = AL; flap.userData.alpha = Math.asin(.41 / AL);
+  // rotating hub drum with chrome bands
+  const hub = new THREE.Mesh(lathe([[0, .072], [.104, .072], [.104, .402], [0, .402]], 36), mGraph); hub.castShadow = true; arm.add(hub);
+  const bands = mergeGeometries([.1, .37].map((y) => new THREE.CylinderGeometry(.108, .108, .014, 36, 1, true).translate(0, y, 0)), false);
+  arm.add(new THREE.Mesh(bands, mChrome));
+  // paddle: rounded profile, extruded with a bevel (u along the arm, v up)
+  const u0 = .07, u1 = AL - .04, h0 = .27, h1 = .23, r = .055, PB = .088;
+  const psh = new THREE.Shape(); psh.moveTo(u0, 0); psh.lineTo(u1 - .02, 0); psh.quadraticCurveTo(u1, 0, u1, .02); psh.lineTo(u1, h1 - r); psh.quadraticCurveTo(u1, h1, u1 - r, h1);
+  psh.lineTo(u0, h0); psh.lineTo(u0, 0);
+  const DEP = .03, BEV = .01;
+  const ppg = new THREE.ExtrudeGeometry(psh, { depth: DEP, bevelEnabled: true, bevelThickness: BEV, bevelSize: BEV, bevelSegments: 3, curveSegments: 8 });
+  ppg.translate(0, 0, -DEP / 2); ppg.rotateY(Math.PI / 2); ppg.translate(0, PB, 0);
+  const paddle = new THREE.Mesh(ppg, mGraph); paddle.castShadow = true; paddle.receiveShadow = true; arm.add(paddle);
+  ARM.T = DEP / 2 + BEV;
+  const nose = new THREE.Mesh(new THREE.CapsuleGeometry(.042, h1 - .06, 6, 16), mRubber); nose.position.set(0, PB + h1 / 2 + .002, -(AL - .042)); nose.castShadow = true; arm.add(nose);
+  // a rubber skirt along the bottom edge
+  const skirt = new THREE.Mesh(new THREE.BoxGeometry(.058, .022, u1 - u0 - .02), mRubber); skirt.position.set(0, PB - .006, -(u0 + u1) / 2); arm.add(skirt);
+  // LED arrow: dark glass strip on both faces with chevrons that run toward the hub
+  const sl0 = .17, sl1 = AL - .15, SL = sl1 - sl0, SY = PB + .12, SH = .1, ox = ARM.T + .0015;
+  const glassG = [], ledG = [];
+  for (const sx of [-1, 1]) {
+    const q = new THREE.PlaneGeometry(SL + .03, SH + .026); q.rotateY(sx * Math.PI / 2); q.translate(sx * ox, SY, -(sl0 + sl1) / 2); glassG.push(q);
+    const l = new THREE.PlaneGeometry(SL, SH); const uv = l.attributes.uv; if (sx < 0) for (let i = 0; i < uv.count; i++) uv.setX(i, 1 - uv.getX(i));
+    l.rotateY(sx * Math.PI / 2); l.translate(sx * (ox + .0012), SY, -(sl0 + sl1) / 2); ledG.push(l);
+  }
+  arm.add(new THREE.Mesh(mergeGeometries(glassG, false), new THREE.MeshStandardMaterial({ color: 0x07080b, roughness: .12, metalness: .2 })));
+  const arrowTex = arrowTexture(); arrowTex.repeat.set(SL / .095, 1);
+  const ledMat = new THREE.MeshBasicMaterial({ map: arrowTex, color: COLS[1], transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false });
+  arm.add(new THREE.Mesh(mergeGeometries(ledG, false), ledMat));
+  flap.userData.ledMat = ledMat; flap.userData.arrowTex = arrowTex;
+  // motion ghosts: three fading copies trailing the swing
+  flap.userData.ghosts = [.011, .022, .034].map((lag, i) => {
+    const m = new THREE.Mesh(ppg, new THREE.MeshBasicMaterial({ color: 0xcfdcff, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }));
+    m.userData.lag = lag; m.userData.w = [.34, .22, .12][i]; m.visible = false; m.renderOrder = 4; flap.add(m); return m;
+  });
+  // contact shadow under the diverter
+  put(aoQuad(.5, .5), mAO, MX(0, .009, VZ), false, false);
+}
+function laneGeometry(k) {
+  const p = makePath(k), o = { x: 0, z: 0, h: 0 }, pts = [{ x: 0, z: -.46 }], N = 28, s1 = p.len * .66;
+  for (let i = 0; i <= N; i++) { along(p, s1 * i / N, o); pts.push({ x: o.x, z: o.z }); }
+  const lens = [0]; for (let i = 1; i < pts.length; i++) lens.push(lens[i - 1] + Math.hypot(pts[i].x - pts[i - 1].x, pts[i].z - pts[i - 1].z));
+  const tot = lens[lens.length - 1], pos = [], uv = [], idx = [], w = .25;
+  for (let i = 0; i < pts.length; i++) {
+    const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)], tl = Math.hypot(b.x - a.x, b.z - a.z) || 1, nx = (b.z - a.z) / tl, nz = -(b.x - a.x) / tl;
+    pos.push(pts[i].x - nx * w, 0, pts[i].z - nz * w, pts[i].x + nx * w, 0, pts[i].z + nz * w);
+    uv.push(0, 1 - lens[i] / tot, 1, 1 - lens[i] / tot);
+    if (i) { const j = 2 * i; idx.push(j - 2, j - 1, j, j - 1, j + 1, j); }
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx);
+  g.userData.len = tot; return g;
+}
+// lane pattern (alpha): a tinted base with two bright chevrons per tile, apex toward the case; it scrolls with the belts
+function laneChevTexture() {
+  const [c, g] = cv(128, 256); g.fillStyle = 'rgba(255,255,255,.42)'; g.fillRect(0, 0, 128, 256);
+  g.strokeStyle = '#fff'; g.lineWidth = 22; g.lineCap = 'round'; g.lineJoin = 'round';
+  for (const y0 of [36, 164]) { g.beginPath(); g.moveTo(22, y0); g.lineTo(64, y0 + 42); g.lineTo(106, y0); g.stroke(); }
+  return TX(c, { wrap: true });
+}
+// lane shape (alphaMap, grey): soft edges across, fades in just before the split and out on the branch belt
+function laneFadeTexture() {
+  const [c, g] = cv(64, 256), d = g.createImageData(64, 256), p = d.data;
+  for (let y = 0; y < 256; y++) {
+    const v = y / 255, al = v < .14 ? smooth(v / .14) : v > .58 ? smooth((1 - v) / .42) : 1;
+    for (let x = 0; x < 64; x++) { const u = Math.abs(x / 63 - .5) * 2, val = 255 * al * smooth(clamp((1 - u) / .42, 0, 1)), i = (y * 64 + x) * 4; p[i] = p[i + 1] = p[i + 2] = val; p[i + 3] = 255; }
+  }
+  g.putImageData(d, 0, 0); return TX(c, { srgb: false });
+}
+function arrowTexture() {
+  const [c, g] = cv(64, 32); g.clearRect(0, 0, 64, 32);
+  g.strokeStyle = '#fff'; g.lineWidth = 7; g.lineCap = 'round'; g.lineJoin = 'round'; g.shadowColor = '#fff'; g.shadowBlur = 6;
+  g.beginPath(); g.moveTo(40, 6); g.lineTo(22, 16); g.lineTo(40, 26); g.stroke();
+  const t = TX(c, { wrap: true }); t.wrapT = THREE.ClampToEdgeWrapping; return t;
+}
+// S.side is the rule (it flips on the tap, instantly); armSide is where the motor has actually swung the paddle.
+// The motor waits while a bottle that already passed the split is still in the paddle's sweep, so the paddle never
+// cuts through a bottle whose way is locked. The next bottle is always well behind, so the paddle is in place long
+// before it reaches the split; the lamp, the chevrons and the rail lights switch on the tap itself.
+let armSide = 1;
+function setSide(s, instant) {
+  S.side = s;
+  const col = COLS[s];
+  flap.userData.lampMat.color.copy(col); lampGlow.material.color.copy(col); flap.userData.ledMat.color.copy(col); flap.userData.domeMat.emissive.copy(col);
+  ledPulse = 1;
+  if (instant) { armSide = s; flapAng = (s === 1 ? 1 : -1) * flap.userData.alpha; flapVel = 0; }
+}
+// Would the paddle, swinging from angle a0 to a1 about its pivot, pass through this bottle (looked at `ahead` units
+// further down its way)? The bottle's bearing from the pivot must lie in the swept wedge, widened on the far side by
+// the bottle's own radius plus the paddle's half thickness.
+function sweepHits(b, a0, a1, ahead) {
+  const vx = b.pos.x, vz = b.pos.z + ahead - VZ, r = Math.hypot(vx, vz);
+  if (r - BRAD > ARM.L || r < 1e-4) return false;
+  const ab = Math.atan2(-vx, -vz), m = Math.asin(Math.min(1, (BRAD + ARM.T + .012) / r)), e = a1 + Math.sign(a1 - a0) * m;
+  return ab >= Math.min(a0, e) && ab <= Math.max(a0, e);
+}
+// What the motor does about a pending flip: 'wait' while a bottle already locked into the channel the paddle would
+// swing into is still in its sweep (it is never cut through); 'snap' (one frame, with a motion smear) when an undecided
+// bottle is right at the split; otherwise a normal swing.
+function armPlan(vT) {
+  const a0 = flapAng, a1 = (S.side === 1 ? 1 : -1) * flap.userData.alpha; let snap = false;
+  for (const b of bottles) {
+    if (b.phase === 'branch' && sweepHits(b, a0, a1, 0)) { if (b.k === armSide) return 'wait'; snap = true; }
+    else if (b.phase === 'trunk' && (sweepHits(b, a0, a1, 0) || sweepHits(b, a0, a1, vT * .08))) snap = true;
+  }
+  return snap ? 'snap' : 'swing';
+}
+let snapFrom = 0, snapT = 9;
+const GHOST_O = [.55, .4, .26], GHOST_F = [.22, .48, .74], NB = [0, 0];   // hoisted: nothing allocated in the frame loop
+
+// ---------------------------------------------------------------- shrink-wrapped pallets of branded cartons beside the line
+// (they replace the tall side racks, which only showed as dark slivers at the screen edges)
+// One 512 x 512 atlas per carton kind (0 Marine blue, 1 Ruby red, 2 plain kraft shipper with a one-colour black print):
+// the brand print on the front and back, a handling panel with a barcode label on the ends, and a taped flap seam on
+// top. A camera that looks down on the pallets sees mostly tops, so no carton shows the same logo on every face.
+const ATL = { F: [0, 0, 512, 256], S: [0, 256, 256, 256], T: [256, 256, 256, 256] };
+function cartonAtlas(kind, mark) {
+  const N = 512, [c, g] = cv(N, N), kraft = kind === 2;
+  const base = kraft ? '#b48a5c' : kind ? '#d42b2a' : '#2f57ef', ink = kraft ? 'rgba(22,20,20,.88)' : '#ffffff';
+  g.fillStyle = base; g.fillRect(0, 0, N, N);
+  for (let x = 0; x < N; x += 5) { g.fillStyle = kraft ? 'rgba(80,50,20,.09)' : 'rgba(0,0,0,.03)'; g.fillRect(x, 0, 2, N); }
+  const region = (r, lw, lh, fn) => { g.save(); g.beginPath(); g.rect(r[0], r[1], r[2], r[3]); g.clip(); g.translate(r[0], r[1]); g.scale(r[2] / lw, r[3] / lh); fn(lw, lh); g.restore(); };
+  const shade = (W, H, a, b) => { const gr = g.createLinearGradient(0, 0, 0, H); gr.addColorStop(0, 'rgba(255,255,255,' + a + ')'); gr.addColorStop(1, 'rgba(0,0,0,' + b + ')'); g.fillStyle = gr; g.fillRect(0, 0, W, H); };
+  const spaced = (px) => { if ('letterSpacing' in g) g.letterSpacing = px; };
+  // front and back: the brand print
+  region(ATL.F, 1000, 720, (W, H) => {
+    shade(W, H, .08, .16);
+    if (!kraft) { g.fillStyle = 'rgba(255,255,255,.9)'; g.fillRect(0, 0, W, 12); g.fillRect(0, H - 12, W, 12); }
+    const mh = kraft ? 200 : 250, mw = mh * mark.width / mark.height;
+    g.drawImage(mark, W / 2 - mw / 2, (kraft ? 250 : 300) - mh / 2, mw, mh);
+    g.fillStyle = ink; g.textAlign = 'center'; g.textBaseline = 'alphabetic';
+    fitFont(g, 'dripple.', kraft ? 310 : 370, 700); g.fillText('dripple.', W / 2, kraft ? 505 : 560);
+    if (kraft) { g.font = '700 38px Figtree, system-ui, sans-serif'; spaced('10px'); g.fillText('WIDE MOUTH BOTTLES', W / 2 + 5, 598); spaced('0px'); }
+  });
+  // ends: this-way-up arrows, a small mark and a white barcode label
+  region(ATL.S, 1000, 900, (W, H) => {
+    shade(W, H, .05, .2);
+    g.strokeStyle = ink; g.fillStyle = ink; g.lineWidth = 30; g.lineCap = 'round'; g.lineJoin = 'round';
+    for (const x of [140, 260]) { g.beginPath(); g.moveTo(x, 330); g.lineTo(x, 140); g.moveTo(x - 52, 196); g.lineTo(x, 140); g.lineTo(x + 52, 196); g.stroke(); }
+    g.fillRect(84, 370, 232, 20);
+    const mh = 170, mw = mh * mark.width / mark.height; g.drawImage(mark, 880 - mw, 140, mw, mh);
+    g.fillStyle = '#f6f4ef'; g.fillRect(420, 470, 500, 330);
+    g.fillStyle = '#1b1b1f'; g.textAlign = 'left'; g.textBaseline = 'alphabetic'; g.font = '800 62px Figtree, system-ui, sans-serif';
+    g.fillText(kraft ? 'MIXED' : kind ? 'RUBY' : 'MARINE', 456, 566);
+    for (let x = 456, i = 0; x < 880; i++) { const w = [6, 13, 4, 9, 17, 5][(i * 7) % 6]; g.fillRect(x, 606, w, 150); x += w + [6, 4, 9, 5][(i * 3) % 4]; }
+  });
+  // top: two flaps meeting along the middle, sealed with printed brand tape
+  region(ATL.T, 1000, 800, (W, H) => {
+    shade(W, H, .1, .08);
+    g.fillStyle = 'rgba(255,255,255,.06)'; g.fillRect(0, 0, W, H / 2);
+    g.fillStyle = 'rgba(0,0,0,.22)'; g.fillRect(0, H / 2 - 4, W, 8);
+    const th = 128, ty = H / 2 - th / 2;
+    g.fillStyle = kraft ? '#17181c' : '#f3f3f5'; g.fillRect(0, ty, W, th);
+    g.fillStyle = 'rgba(255,255,255,.28)'; g.fillRect(0, ty, W, 7); g.fillStyle = 'rgba(0,0,0,.18)'; g.fillRect(0, ty + th - 6, W, 6);
+    g.fillStyle = kraft ? '#ffffff' : base; g.font = '700 56px Figtree, system-ui, sans-serif'; g.textAlign = 'left'; g.textBaseline = 'middle';
+    for (let x = 24; x < W; x += 270) g.fillText('dripple.', x, H / 2 + 3);
+  });
+  grain(g, N, N, 7);
+  return TX(c);
+}
+// RoundedBoxGeometry is non-indexed with six equal runs of vertices (+x, -x, +y, -y, +z, -z): send each face to its atlas region
+function atlasUV(geo) {
+  const uv = geo.attributes.uv, per = uv.count / 6, R = [ATL.S, ATL.S, ATL.T, ATL.T, ATL.F, ATL.F], e = 1.5;
+  for (let i = 0; i < uv.count; i++) {
+    const r = R[Math.floor(i / per)], u0 = (r[0] + e) / 512, u1 = (r[0] + r[2] - e) / 512, v0 = 1 - (r[1] + r[3] - e) / 512, v1 = 1 - (r[1] + e) / 512;
+    uv.setXY(i, lerp(u0, u1, uv.getX(i)), lerp(v0, v1, uv.getY(i)));
+  }
+  return geo;
+}
+function buildPallets(markWhite, markBlack) {
+  const cw = .5, ch = .36, cd = .4;
+  const cartonGeo = atlasUV(RBOX(cw, ch, cd, .012, 1));
+  const mats = [0, 1, 2].map((k) => new THREE.MeshStandardMaterial({ map: cartonAtlas(k, k === 2 ? markBlack : markWhite), roughness: k === 2 ? .86 : .72 }));
+  // pallet: a slatted deck on three runners, one merged geometry
+  const pg = mergeGeometries([BOX(1.1, .035, .9).translate(0, .132, 0), ...[-.48, 0, .48].map((x) => BOX(.13, .115, .9).translate(x, .057, 0))].map((g) => g.toNonIndexed()), false);
+  const palMat = new THREE.MeshStandardMaterial({ map: palletTexture(), roughness: .82 });
+  const mWrap = new THREE.MeshPhysicalMaterial({ color: 0xffffff, transparent: true, opacity: .14, roughness: .08, metalness: 0, envMapIntensity: 1.6, depthWrite: false });
+  const mBoard = new THREE.MeshStandardMaterial({ color: 0xa5814f, roughness: .88 }), mStrap = new THREE.MeshStandardMaterial({ color: 0x17181b, roughness: .4 });
+  const lists = [[], [], []], pals = [];
+  // a pallet load: `layers` lists the carton kind per layer (bottom first), `gaps` the empty spots per layer
+  // (0 back-left, 1 front-left, 2 back-right, 3 front-right), `wrap` how much of the height the stretch film covers,
+  // `boards` adds kraft corner boards and two black straps over the top
+  const stack = (x, z, ry, o) => {
+    const base = MX(x, FLOOR, z, 0, ry, 0); pals.push(base);
+    const n = o.layers.length, H = n * (ch + .004);
+    for (let L = 0; L < n; L++) {
+      let i = 0; const gaps = (o.gaps && o.gaps[L]) || [];
+      for (const ix of [-.5, .5]) for (const iz of [-.5, .5]) {
+        if (gaps.includes(i++)) continue;
+        lists[o.layers[L]].push(base.clone().multiply(MX(ix * (cw + .012) + rnd(-.008, .008), .15 + ch / 2 + L * (ch + .004), iz * (cd + .012) + rnd(-.008, .008), 0, rnd(-.03, .03), 0)));
+      }
+    }
+    put(aoQuad(1.55, 1.35), mAO, MX(x, FLOOR + .004, z, 0, ry, 0), false, false);
+    if (o.wrap) { const wh = H * o.wrap; put(RBOX(2 * cw + .05, wh + .02, 2 * cd + .05, .05, 1), mWrap, base.clone().multiply(MX(0, .15 + wh / 2, 0)), false, false); }
+    if (o.boards) {
+      const bx = cw + .03, bz = cd + .03, y = .15 + H / 2;
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+        put(BOX(.09, H - .03, .008), mBoard, base.clone().multiply(MX(sx * (bx - .045), y, sz * bz)), false, true);
+        put(BOX(.008, H - .03, .09), mBoard, base.clone().multiply(MX(sx * bx, y, sz * (bz - .045))), false, true);
+      }
+      for (const sz of [-.2, .2]) {
+        put(BOX(2 * bx + .02, .006, .026), mStrap, base.clone().multiply(MX(0, .152 + H, sz)), false, true);
+        for (const sx of [-1, 1]) put(BOX(.006, H, .026), mStrap, base.clone().multiply(MX(sx * (bx + .01), y, sz)), false, true);
+      }
+    }
+  };
+  // varied loads: kraft shippers under the printed cartons, part layers, half-wrapped film, strapped corner boards
+  stack(-1.8, -7.4, .12, { layers: [2, 2, 0, 0], gaps: { 3: [1, 3] }, wrap: .55 });
+  stack(1.8, -7.4, -.12, { layers: [1, 1, 2], gaps: { 2: [1] }, wrap: 1, boards: true });
+  // robot cells: two pallets each, the slot nearest the arm left open for the carton it moves
+  for (const sx of [-1, 1]) {
+    const k = sx < 0 ? 0 : 1, gapA = sx < 0 ? 3 : 1, gapB = sx < 0 ? 2 : 0;
+    stack(sx * RCELL.px, RCELL.za, 0, { layers: [2, k], gaps: { 1: [gapA] } });
+    stack(sx * RCELL.px, RCELL.zb, 0, { layers: [k, sx < 0 ? k : 2], gaps: { 1: [gapB] } });
+  }
+  stack(-2.0, -2.0, .05, { layers: [0, 0, 0], gaps: { 2: [1, 3] }, wrap: .62 });
+  stack(2.05, -2.1, -.06, { layers: [2, 1], gaps: { 1: [3] }, boards: true });
+  lists.forEach((L, i) => { if (!L.length) return; const im = new THREE.InstancedMesh(cartonGeo, mats[i], L.length); L.forEach((m, j) => im.setMatrixAt(j, m)); im.castShadow = true; im.receiveShadow = true; scene.add(im); });
+  const pm = new THREE.InstancedMesh(pg, palMat, pals.length); pals.forEach((m, j) => pm.setMatrixAt(j, m)); pm.receiveShadow = true; pm.castShadow = true; scene.add(pm);
+  buildRobots(cartonGeo, mats, { cw, ch, cd });
+}
+
+// ---------------------------------------------------------------- palletising robots: two white six-axis-style arms beside the
+// line that shift branded cartons from one pallet to the other. Each part is one InstancedMesh shared by both arms (a few draw
+// calls in all); the joints are solved with a two-link IK every frame and the tool always hangs straight down.
+const RCELL = { px: 1.95, rx: 1.02, rz: -4.6, za: -5.55, zb: -3.65 };   // arm on the line side, pallets outboard: it works in profile to the camera
+const ROB = { L1: .8, L2: .72, BASE: .22, SH: .3, TOOL: .2 };
+let robots = null;
+function buildRobots(cartonGeo, mats, C) {
+  const lathe = (P, seg = 32) => new THREE.LatheGeometry(P.map((p) => new THREE.Vector2(p[0], p[1])), seg);
+  const clean = (g, m) => {
+    const n = g.index ? g.toNonIndexed() : g.clone();
+    for (const a of Object.keys(n.attributes)) if (a !== 'position' && a !== 'normal' && a !== 'uv') n.deleteAttribute(a);
+    if (!n.attributes.uv) n.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(n.attributes.position.count * 2), 2));
+    if (m) n.applyMatrix4(m); return n;
+  };
+  const merge = (list) => mergeGeometries(list.map(([g, m]) => clean(g, m)), false);
+  const mRobot = new THREE.MeshPhysicalMaterial({ color: 0xf1f2f4, roughness: .3, metalness: .05, clearcoat: .7, clearcoatRoughness: .18 });
+  const mJoint = new THREE.MeshStandardMaterial({ color: 0x343842, roughness: .36, metalness: .55 });
+  const mAccent = new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false });
+  const { L1, L2, TOOL } = ROB, xr = (g) => g.rotateZ(Math.PI / 2);
+  // per part: [white geometry, graphite geometry], each in its own pivot frame with the link along +Y
+  const G = {
+    turret: [merge([[RBOX(.3, .3, .32, .07, 3), MX(0, .15, 0)], [RBOX(.2, .16, .26, .05, 2), MX(0, .34, 0)]]),
+      merge([[xr(CYL(.125, .4, 28)), MX(0, ROB.SH, 0)], [lathe([[0, 0], [.2, 0], [.2, .035], [0, .035]]), null]])],
+    upper: [merge([[RBOX(.15, L1 - .1, .19, .06, 3), MX(0, L1 / 2, 0)]]), merge([[xr(CYL(.1, .32, 24)), MX(0, L1, 0)]])],
+    fore: [merge([[RBOX(.12, L2 - .06, .14, .05, 3), MX(0, L2 / 2 + .02, 0)]]), merge([[xr(CYL(.068, .2, 20)), MX(0, L2, 0)]])],
+    tool: [null, merge([[CYL(.045, TOOL - .05, 16), MX(0, (TOOL - .05) / 2, 0)], [RBOX(.34, .04, .27, .015, 1), MX(0, TOOL - .02, 0)]])],
+  };
+  const inst = (geo, mat, cast = true) => { const m = new THREE.InstancedMesh(geo, mat, 2); m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.castShadow = cast; m.receiveShadow = true; m.frustumCulled = false; scene.add(m); return m; };
+  const parts = {};
+  for (const n of Object.keys(G)) parts[n] = G[n].map((g, i) => g && inst(g, i ? mJoint : mRobot));
+  // a glowing side stripe on the upper arm in the colour of its side (blue left, red right)
+  const accent = inst(merge([[BOX(.004, L1 * .5, .05), MX(.077, L1 * .5, 0)], [BOX(.004, L1 * .5, .05), MX(-.077, L1 * .5, 0)]]), mAccent, false);
+  accent.setColorAt(0, COLS[0]); accent.setColorAt(1, COLS[1]); accent.instanceColor.needsUpdate = true;
+  robots = [-1, 1].map((sx, i) => {
+    const base = new V3(sx * RCELL.rx, FLOOR, RCELL.rz);
+    // static: plinth, base drum, contact shadow, safety outline on the floor
+    put(RBOX(.52, .05, .52, .02, 1), mDark, MX(base.x, FLOOR + .025, base.z));
+    put(lathe([[0, 0], [.2, 0], [.2, .15], [.17, .2], [0, .2]]), mRobot, MX(base.x, FLOOR + .02, base.z));
+    put(aoQuad(.9, .9), mAO, MX(base.x, FLOOR + .004, base.z), false, false);
+    // the two carton slots it shuttles between (the open slot on top of each pallet, on the side nearest the arm)
+    const slot = (z, iz) => new V3(sx * RCELL.px - sx * .5 * (C.cw + .012), FLOOR + .15 + C.ch / 2 + (C.ch + .004), z + iz * (C.cd + .012));
+    const A = slot(RCELL.za, .5), B = slot(RCELL.zb, -.5);
+    const carton = new THREE.Mesh(cartonGeo, mats[sx < 0 ? 0 : 1]); carton.castShadow = carton.receiveShadow = true; scene.add(carton);
+    const turret = new THREE.Object3D(), upper = new THREE.Object3D(), fore = new THREE.Object3D(), tool = new THREE.Object3D();
+    turret.position.set(base.x, FLOOR + ROB.BASE, base.z); turret.add(upper); upper.position.y = ROB.SH; upper.add(fore); fore.position.y = L1; fore.add(tool); tool.position.y = L2;
+    return { i, base, from: i ? B : A, to: i ? A : B, t: i ? 2.1 : 0, carton, turret, upper, fore, tool, tip: new V3() };
+  });
+  robots.parts = parts; robots.accent = accent; robots.C = C;
+  robots.list = [accent]; for (const n of Object.keys(parts)) for (const m of parts[n]) if (m) robots.list.push(m);   // flagged every frame (no per-frame key lists)
+}
+// one transfer: descend onto the carton, grip, lift, swing across, set it down, lift, rest
+const RSEG = [.55, .2, .45, 1.35, .55, .2, .45, .6], RTOT = RSEG.reduce((a, b) => a + b, 0);
+const smooth = (x) => x * x * (3 - 2 * x);
+function robotTip(r, out) {
+  let t = r.t, s = 0; while (s < RSEG.length - 1 && t > RSEG[s]) t -= RSEG[s++];
+  const f = smooth(clamp(t / RSEG[s], 0, 1)), top = robots.C.ch / 2, hov = .42, P = r.from, Q = r.to;
+  const carry = (s >= 2 && s <= 4) || (s === 1 && f > .6) || (s === 5 && f < .4);
+  if (s === 0) out.set(P.x, P.y + top + hov * (1 - f), P.z);
+  else if (s === 1) out.set(P.x, P.y + top, P.z);
+  else if (s === 2) out.set(P.x, P.y + top + hov * f, P.z);
+  else if (s === 3) {   // swing round the base on an arc (yaw, reach and height eased together, a little lift mid-way)
+    const b = r.base, a0 = Math.atan2(P.x - b.x, P.z - b.z), a1 = Math.atan2(Q.x - b.x, Q.z - b.z);
+    let da = a1 - a0; if (da > Math.PI) da -= TAU; if (da < -Math.PI) da += TAU;
+    const r0 = Math.hypot(P.x - b.x, P.z - b.z), r1 = Math.hypot(Q.x - b.x, Q.z - b.z), a = a0 + da * f, rr = lerp(r0, r1, f) - Math.sin(Math.PI * f) * .18;
+    out.set(b.x + Math.sin(a) * rr, lerp(P.y, Q.y, f) + top + hov + Math.sin(Math.PI * f) * .2, b.z + Math.cos(a) * rr);
+  } else if (s === 4) out.set(Q.x, Q.y + top + hov * (1 - f), Q.z);
+  else if (s === 5) out.set(Q.x, Q.y + top, Q.z);
+  else out.set(Q.x, Q.y + top + hov * (s === 6 ? f : 1), Q.z);
+  return carry;
+}
+function updateRobots(dt) {
+  if (!robots) return;
+  const { L1, L2, TOOL } = ROB, P = robots.parts;
+  for (const r of robots) {
+    r.t += dt; if (r.t >= RTOT) { r.t -= RTOT; const x = r.from; r.from = r.to; r.to = x; }
+    const carry = robotTip(r, r.tip);
+    // IK: the wrist sits TOOL above the tip; the shoulder is on the turret axis
+    const sx = r.turret.position.x, sy = r.turret.position.y + ROB.SH, sz = r.turret.position.z;
+    const dx = r.tip.x - sx, dz = r.tip.z - sz, yaw = Math.atan2(dx, dz);
+    const rr = Math.hypot(dx, dz), yy = r.tip.y + TOOL - sy, d = clamp(Math.hypot(rr, yy), Math.abs(L1 - L2) + .02, L1 + L2 - .02);
+    const beta = Math.atan2(rr, yy), alpha = Math.acos(clamp((L1 * L1 + d * d - L2 * L2) / (2 * L1 * d), -1, 1));
+    const th1 = beta - alpha, ex = L1 * Math.sin(th1), ey = L1 * Math.cos(th1), th2 = Math.atan2(rr - ex, yy - ey);
+    r.turret.rotation.y = yaw; r.upper.rotation.x = th1; r.fore.rotation.x = th2 - th1; r.tool.rotation.x = Math.PI - th2;
+    r.turret.updateMatrixWorld(true);
+    P.turret[0].setMatrixAt(r.i, r.turret.matrixWorld); P.turret[1].setMatrixAt(r.i, r.turret.matrixWorld);
+    P.upper[0].setMatrixAt(r.i, r.upper.matrixWorld); P.upper[1].setMatrixAt(r.i, r.upper.matrixWorld); robots.accent.setMatrixAt(r.i, r.upper.matrixWorld);
+    P.fore[0].setMatrixAt(r.i, r.fore.matrixWorld); P.fore[1].setMatrixAt(r.i, r.fore.matrixWorld);
+    P.tool[1].setMatrixAt(r.i, r.tool.matrixWorld);
+    // the carton rides under the vacuum plate, otherwise it sits in its slot
+    if (carry) { r.carton.position.set(r.tip.x, r.tip.y - robots.C.ch / 2, r.tip.z); r.carton.rotation.set(0, yaw - Math.atan2(r.from.x - r.base.x, r.from.z - r.base.z), 0); }
+    else { r.carton.position.copy(r.t < RSEG[0] + RSEG[1] ? r.from : r.to); r.carton.rotation.set(0, 0, 0); }
+  }
+  const IL = robots.list; for (let i = 0; i < IL.length; i++) IL[i].instanceMatrix.needsUpdate = true;
+}
+
+// ---------------------------------------------------------------- printed shipping cases
+const caseCache = {};
+function caseTexture(k, markWhite) {
+  if (caseCache[k]) return caseCache[k];
+  const W = 1024, H = Math.round(1024 * CRH / CRW), [c, g] = cv(W, H);
+  g.fillStyle = k ? '#d42b2a' : '#2f57ef'; g.fillRect(0, 0, W, H);
+  const gr = g.createLinearGradient(0, 0, 0, H); gr.addColorStop(0, 'rgba(255,255,255,.08)'); gr.addColorStop(1, 'rgba(0,0,0,.16)'); g.fillStyle = gr; g.fillRect(0, 0, W, H);
+  for (let x = 0; x < W; x += 9) { g.fillStyle = 'rgba(0,0,0,.025)'; g.fillRect(x, 0, 3, H); }
+  g.fillStyle = 'rgba(255,255,255,.9)'; g.fillRect(0, 0, W, 10); g.fillRect(0, H - 10, W, 10);
+  g.fillStyle = '#ffffff'; g.textAlign = 'center'; g.textBaseline = 'alphabetic';
+  // the top ~27% hides behind the open flaps: the print sits below them
+  const mh = 190, mw = mh * markWhite.width / markWhite.height, y0 = H * .3;
+  g.drawImage(markWhite, W / 2 - mw / 2, y0 + 20, mw, mh);
+  fitFont(g, 'dripple.', 330, 700); g.fillText('dripple.', W / 2, y0 + 20 + mh + 118);
+  g.font = '800 44px Figtree, system-ui, sans-serif'; if ('letterSpacing' in g) g.letterSpacing = '12px';
+  g.fillText(k ? 'RUBY' : 'MARINE', W / 2 + 6, y0 + mh + 236);
+  if ('letterSpacing' in g) g.letterSpacing = '6px'; g.font = '600 26px Figtree, system-ui, sans-serif'; g.fillStyle = 'rgba(255,255,255,.75)'; g.fillText('WIDE MOUTH  ·  6 BOTTLES', W / 2 + 3, y0 + mh + 286);
+  if ('letterSpacing' in g) g.letterSpacing = '0px';
+  grain(g, W, H, 7);
+  return (caseCache[k] = TX(c));
+}
+let kraftShared = null;
+function caseInnerTexture(k) {
+  if (caseCache['i' + k]) return caseCache['i' + k];
+  const [c, g] = cv(256, 256);
+  g.fillStyle = k ? '#b9221f' : '#2449cf'; g.fillRect(0, 0, 256, 256);
+  for (let x = 0; x < 256; x += 6) { g.fillStyle = 'rgba(0,0,0,.05)'; g.fillRect(x, 0, 2, 256); }
+  grain(g, 256, 256, 10);
+  const gr = g.createLinearGradient(0, 0, 0, 256); gr.addColorStop(0, 'rgba(255,255,255,.06)'); gr.addColorStop(1, 'rgba(0,0,0,.3)'); g.fillStyle = gr; g.fillRect(0, 0, 256, 256);
+  return (caseCache['i' + k] = TX(c));
+}
+function makeCrate(k, markWhite) {
+  const g = new THREE.Group(); scene.add(g);
+  const print = new THREE.MeshStandardMaterial({ map: caseTexture(k, markWhite), roughness: .72 });
+  if (!kraftShared) kraftShared = new THREE.MeshStandardMaterial({ map: kraftTexture(), roughness: .9 });
+  const innerMat = new THREE.MeshStandardMaterial({ map: caseInnerTexture(k), roughness: .8, side: THREE.DoubleSide });
+  const t = .022, hw = CRW / 2, hd = CRD / 2;
+  // outer printed walls (planes facing out); side walls crop the print so it is not squashed
+  const outer = [];
+  const wall = (w, u0, u1, m) => { const p = new THREE.PlaneGeometry(w, CRH); const uv = p.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setX(i, lerp(u0, u1, uv.getX(i))); p.applyMatrix4(m); outer.push(p); };
+  const cr = (1 - CRD / CRW) / 2;
+  wall(CRW, 0, 1, MX(0, CRH / 2, hd)); wall(CRW, 0, 1, MX(0, CRH / 2, -hd, 0, Math.PI, 0));
+  wall(CRD, cr, 1 - cr, MX(hw, CRH / 2, 0, 0, Math.PI / 2, 0)); wall(CRD, cr, 1 - cr, MX(-hw, CRH / 2, 0, 0, -Math.PI / 2, 0));
+  const om = new THREE.Mesh(mergeGeometries(outer, false), print); om.castShadow = true; om.receiveShadow = true; g.add(om);
+  // inside, rim and open flaps in kraft
+  const inner = [];
+  const add = (geo, m) => { const n = geo.index ? geo.toNonIndexed() : geo; n.applyMatrix4(m); inner.push(n); };
+  add(new THREE.PlaneGeometry(CRW - 2 * t, CRH - .01), MX(0, CRH / 2, -hd + t)); add(new THREE.PlaneGeometry(CRW - 2 * t, CRH - .01), MX(0, CRH / 2, hd - t, 0, Math.PI, 0));
+  add(new THREE.PlaneGeometry(CRD - 2 * t, CRH - .01), MX(-hw + t, CRH / 2, 0, 0, Math.PI / 2, 0)); add(new THREE.PlaneGeometry(CRD - 2 * t, CRH - .01), MX(hw - t, CRH / 2, 0, 0, -Math.PI / 2, 0));
+  add(new THREE.PlaneGeometry(CRW, CRD), MX(0, .012, 0, -Math.PI / 2));
+  const rims = [];
+  for (const [w, d, x, z] of [[CRW, t, 0, hd - t / 2], [CRW, t, 0, -hd + t / 2], [t, CRD, hw - t / 2, 0], [t, CRD, -hw + t / 2, 0]]) rims.push(BOX(w, .008, d).toNonIndexed().applyMatrix4(MX(x, CRH, z)));
+  const rm = new THREE.Mesh(mergeGeometries(rims, false), kraftShared); g.add(rm);
+  const fl = .27 * BS, droop = 1.92;
+  const flapGeo = (w) => { const p = new THREE.PlaneGeometry(w - .01, fl); p.translate(0, fl / 2, 0); return p; };
+  add(flapGeo(CRW), MX(0, CRH, hd, droop, 0, 0)); add(flapGeo(CRW), MX(0, CRH, -hd, -droop, 0, 0));
+  add(flapGeo(CRD), MX(hw, CRH, 0, 0, Math.PI / 2, 0).multiply(MX(0, 0, 0, droop, 0, 0)));
+  add(flapGeo(CRD), MX(-hw, CRH, 0, 0, -Math.PI / 2, 0).multiply(MX(0, 0, 0, droop, 0, 0)));
+  inner.forEach((q) => { if (q.attributes.uv === undefined) q.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(q.attributes.position.count * 2), 2)); });
+  const im = new THREE.Mesh(mergeGeometries(inner.map((q) => { for (const n of Object.keys(q.attributes)) if (!['position', 'normal', 'uv'].includes(n)) q.deleteAttribute(n); return q.index ? q.toNonIndexed() : q; }), false), innerMat);
+  im.castShadow = true; im.receiveShadow = true; g.add(im);
+  const fs = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: COLS[k], transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending }));
+  fs.position.set(0, CRH + .15, 0); fs.scale.set(2.2, 1.6, 1); g.add(fs);
+  // open-side rim light: a soft coloured ring of light lying on the case mouth
+  const rim = new THREE.Mesh(new THREE.PlaneGeometry(CRW * 1.62, CRD * 1.9).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: ringTex(), color: COLS[k], transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }));
+  rim.position.y = CRH + .012; rim.renderOrder = 3; g.add(rim);
+  // alarm, only on the case that received the wrong bottle: thin glowing amber edge rods round the case and a pulsing
+  // pool of light on the roller bed under it (no flat translucent slab)
+  const ew = CRW / 2 + .03, ed = CRD / 2 + .03, eh = CRH + .03, r = .009, edges = [], halo = [];
+  for (const y of [0, eh]) for (const s of [-1, 1]) { edges.push(BOX(2 * ew + 2 * r, 2 * r, 2 * r).translate(0, y, s * ed)); edges.push(BOX(2 * r, 2 * r, 2 * ed).translate(s * ew, y, 0)); }
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) edges.push(BOX(2 * r, eh, 2 * r).translate(sx * ew, eh / 2, sz * ed));
+  const outline = new THREE.Mesh(mergeGeometries(edges.map((q) => q.toNonIndexed()), false), new THREE.MeshBasicMaterial({ color: AMBER, toneMapped: false, fog: false }));
+  // neon halo: soft additive dots packed along the same 12 edges (one draw)
+  const line = (ax, ay, az, bx, by, bz) => { const n = Math.ceil(Math.hypot(bx - ax, by - ay, bz - az) / .05); for (let i = 0; i <= n; i++) halo.push(lerp(ax, bx, i / n), lerp(ay, by, i / n), lerp(az, bz, i / n)); };
+  for (const y of [0, eh]) for (const s of [-1, 1]) { line(-ew, y, s * ed, ew, y, s * ed); line(s * ew, y, -ed, s * ew, y, ed); }
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) line(sx * ew, 0, sz * ed, sx * ew, eh, sz * ed);
+  const hg = new THREE.BufferGeometry(); hg.setAttribute('position', new THREE.Float32BufferAttribute(halo, 3));
+  const haloPts = new THREE.Points(hg, new THREE.PointsMaterial({ map: glowTex, color: AMBER, size: .2, transparent: true, opacity: .5, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false, fog: false }));
+  haloPts.renderOrder = 4; outline.add(haloPts); outline.userData.halo = haloPts;
+  outline.visible = false; g.add(outline);
+  const pool = new THREE.Mesh(new THREE.PlaneGeometry(CRW * 2.6, CRD * 3.2).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: glowTex, color: AMBER, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }));
+  pool.position.y = .02; pool.visible = false; pool.renderOrder = 2; g.add(pool);
+  // contact shadow on the roller bed (kept at table height while the case drops in or ships out)
+  const ao = new THREE.Mesh(aoQuad(CRW * 1.5, CRD * 1.6), mAO.clone()); ao.renderOrder = 1; scene.add(ao);
+  return { k, g, fs, rim, print, innerMat, outline, pool, ao, state: 'parked', reserved: 0, landed: 0, t: 0, sqT: -9, flash: 0, alarm: 0, tilt: 0, tiltV: 0, open: 0 };
+}
+let ringT = null; const ringTex = () => ringT || (ringT = ringTexture());
+const _hp = new V3();
+const CASE_IN = .12;   // cases sit a little inward of the branch axis so they stay in a portrait frame
+function homePos(k, o) { o.copy(DIR[k]).multiplyScalar(CR_T); o.x += (k ? -CS : CS) * CASE_IN; o.z += SN * CASE_IN; return o.setY(TABLE_Y); }
+// Case swap: a full case waits a beat, then a pusher shoves it out along the roller bed (away from the line). Only when
+// it has cleared about 1.1 u does the fresh case come in: a short, low drop onto its home spot with a settle bounce.
+// Nothing ever passes over the junction or the branches. A parked case waits invisibly at its drop-start point, so a
+// bottle already flying toward it aims at the spot the case appears and lands in its final home slot.
+const SHIP_HOLD = .07, SHIP_A = 18, SHIP_CLEAR = 1.1, DROP_H = .34, DROP_T = .16;
+const shipDist = (c) => { const s = Math.max(0, c.t - SHIP_HOLD); return SHIP_A * s * s; };
+function placeCrate(c) {
+  homePos(c.k, c.g.position); c.g.rotation.set(0, PHI[c.k], 0);
+  c.g.visible = c.state !== 'parked';
+  if (c.state === 'parked') c.g.position.y += DROP_H;
+}
+// case tables: roller beds with a light strip that glows when that side is open
+function buildTables() {
+  for (const k of [0, 1]) {
+    const base = MX(...homePos(k, _hp).toArray(), 0, PHI[k], 0), T = (m) => base.clone().multiply(m);
+    const out = k ? 1 : -1, cx = out * .25, Lx = 1.75;
+    for (const z of [-.5, .5]) put(RBOX(Lx, .1, .05, .018), mAlu, T(MX(cx, -.07, z)));
+    for (let i = 0; i < 13; i++) put(CYL(.034, .98, 12).rotateX(Math.PI / 2), mSteel, T(MX(cx - Lx / 2 + .08 + i * (Lx - .16) / 12, -.036, 0)));
+    for (const x of [-Lx / 2 + .06, Lx / 2 - .06]) for (const z of [-.46, .46]) { put(BOX(.055, TABLE_Y - FLOOR, .055), mAlu, T(MX(cx + x, -(TABLE_Y - FLOOR) / 2 - .05, z))); put(aoQuad(.34, .34), mAO, T(MX(cx + x, FLOOR - TABLE_Y + .004, z)), false, false); }
+    put(aoQuad(Lx + .5, 1.5), mAO, T(MX(cx, FLOOR - TABLE_Y + .005, 0)), false, false);
+    put(BOX(Lx, .02, .02), mLed[k], T(MX(cx, -.07, .53)), false, false);
+    put(RBOX(Lx - .1, .04, .04, .015, 1), mAlu, T(MX(cx, FLOOR - TABLE_Y + .4, .46)));
+  }
+}
+
+// ---------------------------------------------------------------- bottles (instanced: every bottle is 3 draw calls in total)
+const IMAX = 44;
+function buildBottles(markBlack, markCobalt) {
+  buildTables();
+  const body = bodyGeometry().scale(BS, BS, BS), lid = lidGeometry().scale(BS, BS, BS), rough = TX(roughCanvas(), { srgb: false });
+  ringGeo.scale(BS, BS, BS);
+  IM = [0, 1].map((kind) => {
+    const map = TX(bottleCanvas(kind, kind ? markBlack : markCobalt));
+    const bodyMat = new THREE.MeshPhysicalMaterial({ map, roughnessMap: rough, roughness: 1, metalness: 0, clearcoat: .8, clearcoatRoughness: .12, envMapIntensity: 1.25 });
+    const lidMat = new THREE.MeshStandardMaterial({ color: kind ? 0x232323 : 0x0b47e0, roughness: kind ? .55 : .4 });
+    const mk = (geo, mat) => { const m = new THREE.InstancedMesh(geo, mat, IMAX); m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.castShadow = true; m.receiveShadow = true; m.frustumCulled = false; m.count = 0; scene.add(m); return m; };
+    return { body: mk(body, bodyMat), lid: mk(lid, lidMat), ring: mk(ringGeo, mSteel) };
+  });
+  const bg = new THREE.PlaneGeometry(1, 1); bg.rotateX(-Math.PI / 2);
+  blobIM = new THREE.InstancedMesh(bg, new THREE.MeshBasicMaterial({ map: blobTex, color: 0x000000, transparent: true, depthWrite: false, opacity: .5, polygonOffset: true, polygonOffsetFactor: -2 }), IMAX * 2);
+  blobIM.instanceMatrix.setUsage(THREE.DynamicDrawUsage); blobIM.frustumCulled = false; blobIM.count = 0; blobIM.renderOrder = 1; scene.add(blobIM);
+  // amber alarm outline (thin inverted hull) for the mis-sorted bottle
+  const bn = body.toNonIndexed(); bn.deleteAttribute('uv');
+  failHull = new THREE.Mesh(mergeGeometries([bn, lid], false), new THREE.MeshBasicMaterial({ color: AMBER, side: THREE.BackSide, transparent: true, opacity: 0, depthWrite: false, toneMapped: false, fog: false }));
+  failHull.matrixAutoUpdate = false; failHull.visible = false; failHull.frustumCulled = false; failHull.renderOrder = 2; scene.add(failHull);
+}
+
+// ---------------------------------------------------------------- effects: curtain, particles
+const PMAX = 160;
+function buildFx() {
+  // strip curtain over the filler exit
+  const sg = new THREE.PlaneGeometry(.12, 1.24); sg.translate(0, -.62, 0);
+  curtain = new THREE.InstancedMesh(sg, new THREE.MeshStandardMaterial({ color: 0xbcd3e2, transparent: true, opacity: .42, roughness: .12, metalness: .1, side: THREE.DoubleSide, depthWrite: false }), 7);
+  curtain.instanceMatrix.setUsage(THREE.DynamicDrawUsage); curtain.userData.ang = new Float32Array(7); curtain.renderOrder = 3; scene.add(curtain);
+  // particles
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(PMAX * 3), 3).setUsage(THREE.DynamicDrawUsage));
+  g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(PMAX * 3), 3).setUsage(THREE.DynamicDrawUsage));
+  parts = new THREE.Points(g, new THREE.PointsMaterial({ size: .09, map: glowTex, vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, sizeAttenuation: true }));
+  parts.frustumCulled = false; parts.userData.p = []; scene.add(parts);
+}
+function burst(pos, col, n, speed, up) {
+  const L = parts.userData.p;
+  for (let i = 0; i < n && L.length < PMAX; i++) {
+    const a = Math.random() * TAU, sp = speed * rnd(.4, 1);
+    const w = Math.random() * .6;   // tint toward white (no allocation)
+    L.push({ x: pos.x, y: pos.y, z: pos.z, vx: Math.cos(a) * sp, vy: up * rnd(.6, 1.2), vz: Math.sin(a) * sp, life: rnd(.5, .9), age: 0, r: lerp(col.r, 1, w), g: lerp(col.g, 1, w), b: lerp(col.b, 1, w) });
+  }
+}
+
+// ---------------------------------------------------------------- paths
+function makePath(k) {
+  const d = DIR[k], pts = [], P1 = { x: 0, z: .34 }, P2 = { x: d.x * .82, z: d.z * .82 }, P3 = { x: d.x * 1.25, z: d.z * 1.25 };
+  for (let i = 0; i <= 30; i++) { const s = i / 30, u = 1 - s; pts.push({ x: 3 * u * u * s * P1.x + 3 * u * s * s * P2.x + s * s * s * P3.x, z: 3 * u * u * s * P1.z + 3 * u * s * s * P2.z + s * s * s * P3.z }); }
+  pts.push({ x: d.x * BR_END, z: d.z * BR_END });
+  const acc = [0]; for (let i = 1; i < pts.length; i++) acc.push(acc[i - 1] + Math.hypot(pts[i].x - pts[i - 1].x, pts[i].z - pts[i - 1].z));
+  return { pts, acc, len: acc[acc.length - 1] };
+}
+function along(p, s, o) {
+  s = clamp(s, 0, p.len); let i = 1; while (i < p.acc.length - 1 && p.acc[i] < s) i++;
+  const a = p.pts[i - 1], b = p.pts[i], f = (s - p.acc[i - 1]) / ((p.acc[i] - p.acc[i - 1]) || 1);
+  o.x = a.x + (b.x - a.x) * f; o.z = a.z + (b.z - a.z) * f; o.h = Math.atan2(b.x - a.x, b.z - a.z); return o;
+}
+
+// ---------------------------------------------------------------- difficulty (same curve as the live game)
+// base speed 3.35 u/s: the warm-up opens livelier, and at the cap (3.54x = 11.9 u/s) the 9.8 u from the filler curtain
+// to the split still take 0.82 s
+const VB0 = 3.35;
+function speedOf(made) { return made < 8 ? VB0 * (1 + made * .02) : Math.min(VB0 * 3.54, VB0 * 1.171 * Math.pow(1.045, made - 8)); }
+function gapOf(made) { return made < 8 ? 1.65 - made * .012 : Math.max(.42, 1.55 * Math.pow(.94, made - 8)); }
+function diffMade() { return S.mode === 'attract' ? Math.min(S.made, 2) : S.mode === 'demo' ? Math.min(S.made, 22) : S.made; }
+
+// ---------------------------------------------------------------- audio (tiny synth, only during real play)
+let AC = null, master = null, noiseBuf = null;
+function audioInit() {
+  if (AC) { if (AC.state === 'suspended') AC.resume(); return; }
+  try {
+    AC = new (window.AudioContext || window.webkitAudioContext)(); master = AC.createGain(); master.gain.value = .55; master.connect(AC.destination);
+    noiseBuf = AC.createBuffer(1, AC.sampleRate * .08, AC.sampleRate); const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / d.length);
+  } catch (e) { AC = null; }
+}
+function tone(f, dur, type = 'sine', vol = .15, to = null, delay = 0) {
+  if (!AC || S.mode !== 'play' && S.mode !== 'over') return;
+  const t0 = AC.currentTime + delay, o = AC.createOscillator(), g = AC.createGain(); o.type = type; o.frequency.setValueAtTime(f, t0); if (to) o.frequency.exponentialRampToValueAtTime(to, t0 + dur);
+  g.gain.setValueAtTime(.0001, t0); g.gain.exponentialRampToValueAtTime(vol, t0 + .006); g.gain.exponentialRampToValueAtTime(.0001, t0 + dur); o.connect(g); g.connect(master); o.start(t0); o.stop(t0 + dur + .03);
+}
+function clack() {
+  if (!AC || S.mode !== 'play') return;
+  const s = AC.createBufferSource(), f = AC.createBiquadFilter(), g = AC.createGain(); s.buffer = noiseBuf; f.type = 'bandpass'; f.frequency.value = 2400; f.Q.value = 1.4; g.gain.value = .5;
+  s.connect(f); f.connect(g); g.connect(master); s.start(); tone(190, .07, 'triangle', .12, 120);
+}
+function haptic(ms) { if (S.mode !== 'play' && S.mode !== 'over') return; try { if (navigator.vibrate) navigator.vibrate(ms); } catch (e) { /* not supported */ } }
+
+// ---------------------------------------------------------------- HUD
+const $ = (id) => document.getElementById(id);
+const hud = { score: $('score'), top: $('top'), ticks: [...$('ticks').children], tickBar: $('ticks'), toast: $('toast'), start: $('start'), over: $('over'), final: $('final'), vig: $('vig'), hud: $('hud') };
+function showScore() {
+  hud.score.textContent = S.score; hud.score.classList.remove('bump'); void hud.score.offsetWidth; hud.score.classList.add('bump');
+  const n = S.streak % 10; hud.ticks.forEach((el, i) => el.classList.toggle('on', i < n));
+}
+function popAt(world, text) {
+  const p = world.clone().project(camera); if (p.z > 1) return;
+  const el = document.createElement('div'); el.className = 'pop'; el.textContent = text;
+  el.style.left = ((p.x + 1) / 2 * innerWidth) + 'px'; el.style.top = ((1 - p.y) / 2 * innerHeight) + 'px';
+  hud.hud.appendChild(el); setTimeout(() => el.remove(), 850);
+}
+let toastTimer = 0;
+function toast(streak) {
+  hud.toast.querySelector('span').textContent = streak + ' in a row'; hud.toast.classList.add('show');
+  hud.tickBar.classList.add('full'); hud.ticks.forEach((el) => el.classList.add('on'));
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => { hud.toast.classList.remove('show'); hud.tickBar.classList.remove('full'); hud.ticks.forEach((el) => el.classList.remove('on')); }, 1500);
+}
+if (DEMO) { hud.start.classList.add('off'); hud.top.classList.remove('hidden'); }
+
+// ---------------------------------------------------------------- game flow
+const OVER_CARD_MS = 1050;   // fail close-up first, then the card; restart is accepted from the same moment
+const RED = new THREE.Color('#ff3b30'), GOLD = new THREE.Color('#ffe29a'), CREAM = new THREE.Color('#fff3c4'), WHITE = new THREE.Color(1, 1, 1);
+// a catch flashes warm white (never red: red belongs to failure); the alarm is an amber andon strobe that stands out on
+// both the red and the blue case
+const SUCC = [new THREE.Color('#dce8ff'), new THREE.Color('#fff0c9')], AMBER = new THREE.Color('#ffb020'), DUST = new THREE.Color(.42, .4, .38);
+let overReal = 0, overCardAt = 0, overTok = 0, failCrate = null, failBottle = null, failBlend = 0, feedMul = 1, runCrossed = 0;
+const failPos = new V3(), failLook = new V3();
+function start() {
+  const restart = S.mode === 'over';
+  Object.assign(S, { mode: 'play', score: 0, made: 0, streak: 0, spawned: 0, alive: true, started: true });
+  // The line keeps running: bottles still far enough from the split become this run's first bottles; ones too close
+  // to react to are lifted off with a soft pop; ones already past the split finish as free (non-scoring) bottles.
+  let kept = 0;
+  for (const b of bottles) {
+    if (b.phase === 'trunk') { if (b.d > TL - 2.3) vanish(b); else { b.free = false; kept++; } }
+    else if (b.phase === 'branch') { if (restart) vanish(b); else b.free = true; }
+    else if (b.phase === 'fly') b.free = true;
+  }
+  for (const cs of crates) {
+    for (const c of cs) { c.alarm = 0; c.outline.visible = c.pool.visible = false; }
+    if (!restart) continue;
+    // restart: the used cases ship out along the roller bed and fresh ones drop in
+    // (the fresh case follows on its own once the used one has cleared the spot, see update)
+    const h = cs.find((q) => q.state === 'home');
+    if (h && (h.landed > 0 || h.reserved > 0)) { h.state = 'ship'; h.t = 0; }
+  }
+  if (!kept) { spawn(); bottles[bottles.length - 1].d = CURT - Z0 + .05; kept = 1; }
+  S.spawned = kept; runCrossed = 0; feedMul = 1;
+  vBase = speedOf(0); spawnT = Math.max(spawnT, .6);
+  failCrate = null; failBottle = null; failHull.visible = false;
+  hud.start.classList.add('off'); hud.over.classList.add('off'); hud.top.classList.remove('hidden'); hud.vig.classList.remove('on');
+  andonSet(0); drawDisplay(true); showScore();
+}
+function vanish(b) {
+  b.phase = 'vanish'; b.vt = 0; b.free = true;
+  burst(_tw.set(b.pos.x, .6, b.pos.z), WHITE, 8, .7, 1.2);
+}
+function gameOver(c, b) {
+  $('why').textContent = b.c ? 'A red Ruby bottle went into the blue case.' : 'A blue Marine bottle went into the red case.';
+  S.mode = 'over'; S.alive = false; overT = t; overReal = performance.now(); overCardAt = overReal + OVER_CARD_MS;
+  shake = .26; c.alarm = 1e-3; c.outline.visible = c.pool.visible = true; failCrate = c; failBottle = b;
+  // close-up framing on the case that got the wrong bottle (it stays above the card)
+  failLook.set(c.g.position.x * .9, TABLE_Y + .02, c.g.position.z - .15);
+  failPos.set(c.g.position.x * .5, TABLE_Y + 3.35, c.g.position.z + 4.1);
+  andonSet(2); drawDisplay(false); hud.vig.classList.add('on');
+  tone(150, .45, 'sawtooth', .09, 70); tone(110, .5, 'square', .05, 60, .05); haptic([40, 40, 80]);
+  try { window.parent.postMessage(JSON.stringify({ type: 'end', score: S.score }), '*'); } catch (e) { /* no parent */ }
+  const tok = ++overTok;
+  setTimeout(() => { if (tok === overTok && S.mode === 'over') { hud.final.textContent = S.score; hud.over.classList.remove('off'); } }, OVER_CARD_MS);
+}
+function andonSet(i) { for (let j = 0; j < andon.length; j++) andon[j].material.emissiveIntensity = j === i ? 2.6 : .12; }
+function swing() { flapVel += (armSide === 1 ? 1 : -1) * 9; }
+function flip() {
+  // the way is decided where the trail splits: a bottle that has already passed the split is locked
+  setSide(1 - S.side, false);
+  clack(); haptic(8);
+}
+let lastTap = 0, lastType = '';
+addEventListener('pointerdown', (e) => {
+  const now = performance.now();
+  if (now - lastTap < 350 && e.pointerType !== lastType) return;   // one physical tap can arrive as touch + mouse
+  lastTap = now; lastType = e.pointerType;
+  if (!crates) { if (S.mode === 'attract' && !pendingStart) { pendingStart = true; audioInit(); const b = hud.start.querySelector('.btn'); b.textContent = 'Starting'; b.classList.add('wait'); } return; }
+  audioInit();
+  if (S.mode === 'attract') start();
+  else if (S.mode === 'play' && !FAILAT) flip();
+  else if (S.mode === 'over' && now >= overCardAt) start();
+}, { passive: true });
+for (const ev of ['touchend', 'click']) addEventListener(ev, () => { if (S.mode === 'play' || S.mode === 'over') audioInit(); }, { passive: true });
+
+function spawn() {
+  S.spawned++;
+  bottles.push({ c: Math.random() < .5 ? 0 : 1, phase: 'trunk', d: 0, k: -1, bd: 0, pos: new V3(0, 0, Z0), kick: new V3(), aside: 0,
+    head: 0, pitch: 0, roll: 0, spin: 0, wr: 0, wrv: 0, wp: 0, wpv: 0, vs: 1, id: Math.random() * 100, ap: rnd(.45, 1.5), sq: 1, free: false });
+}
+function reserve(k) {
+  const cs = crates[k];
+  let c = cs.find((q) => (q.state === 'home' || q.state === 'drop') && q.reserved < 6) || cs.find((q) => q.state === 'parked') || cs[0];
+  return { c, slot: Math.min(5, c.reserved++) };
+}
+const _slot = new V3(), _tw = new V3(), _rim = new V3(), _pp = new V3(), _bs = new V3(), _o = new THREE.Object3D(), _pt = { x: 0, z: 0, h: 0 }, _c = new THREE.Color(), _c2 = new THREE.Color();
+function slotLocal(c, slot, o) { const [ix, z] = SLOTS[slot], inner = c.k ? -1 : 1; return o.set(inner * (.3 - ix * .3) * BS, .02, z); }
+function slotWorld(c, slot, o) { c.g.updateMatrixWorld(); return slotLocal(c, slot, o).applyMatrix4(c.g.matrixWorld); }
+function launch(b) {
+  const r = reserve(b.k); b.crate = r.c; b.slot = r.slot; b.phase = 'fly'; b.fs = 0; b.p0 = b.pos.clone(); b.h0 = b.head + b.spin; b.spin = 0;
+  b.yawEnd = rnd(-.5, .5);
+}
+function land(b) {
+  b.phase = 'crate'; b.landT = t; const c = b.crate; c.landed++; c.sqT = t; c.flash = 1;
+  const ok = b.c === c.k; slotWorld(c, b.slot, _rim); _rim.y = TABLE_Y + CRH + .1;
+  if (b.free) { if (ok) burst(_rim, SUCC[c.k], 8, 1, 2); return; }   // bottles from before this run never score
+  const scoring = S.mode === 'play' || S.mode === 'demo';
+  if (ok) {
+    S.made++;
+    if (scoring) {
+      S.streak++; S.score++; let bonus = false;
+      if (S.streak % 10 === 0) { S.score += 5; bonus = true; }
+      showScore(); if (!preroll) popAt(_tw.copy(_rim).setY(_rim.y + .7), '+1');
+      tone(520 + Math.min(12, S.streak % 10) * 40, .12, 'sine', .11); tone(160, .09, 'triangle', .13, 90);
+      if (bonus) celebrate(); haptic(12);
+      drawDisplay(true);
+    }
+    burst(_rim, SUCC[c.k], 12, 1.1, 2.2);
+  } else if (S.mode === 'play') {
+    gameOver(c, b); burst(_rim, AMBER, 20, 1.3, 2.4);
+  } else { S.made = 0; S.streak = 0; }
+}
+function celebrate() {
+  ledBoost = 1; signBoost = 1; punch = 1; toast(S.streak); andonSet(1); setTimeout(() => { if (S.mode !== 'over') andonSet(0); }, 900);
+  for (const k of [0, 1]) { const c = crates[k].find((q) => q.state === 'home') || crates[k][0]; burst(_tw.copy(c.g.position).setY(TABLE_Y + CRH + .2), GOLD, 24, 1.6, 3); }
+  [660, 830, 990].forEach((f, i) => tone(f, .22, 'sine', .09, null, i * .08));
+}
+
+// ---------------------------------------------------------------- the paddle shoves bottles instead of passing through them
+// A bottle remembers which side of the paddle it is on. When the swinging paddle reaches it, the bottle is pushed
+// out ahead of the paddle (a small visual kick with a wobble); its route stays locked, the kick fades as it rolls on.
+function pushBottle(b, x, z) {
+  b.kick.x += x; b.kick.z += z;
+  const h = b.head + b.spin, c = Math.cos(h), s = Math.sin(h), lx = x * c - z * s, lz = x * s + z * c;
+  b.wrv += lx * 14; b.wpv -= lz * 14;
+}
+const KCAP = .24;   // never shove a bottle further than this: on a near-impossible late tap the paddle passes for a frame instead
+function canPush(b, x, z) { const ax = b.kick.x + x, az = b.kick.z + z; return ax * ax + az * az <= KCAP * KCAP; }
+function armCollide(b, pp, dt) {
+  b.kick.multiplyScalar(Math.exp(-dt * 5));
+  const px = pp.x + b.kick.x, pz = pp.z + b.kick.z;
+  const dx = -Math.sin(flapAng), dz = -Math.cos(flapAng), vx = px, vz = pz - VZ;
+  const u = vx * dx + vz * dz, s = -vx * dz + vz * dx, sg = s >= 0 ? 1 : -1;
+  if (u < -.05 || u > ARM.L + BRAD) { b.aside = sg; return; }
+  if (u > ARM.L - .045) {                      // rubber nose: radial push
+    const nl = ARM.L - .042, wx = px - dx * nl, wz = pz - (VZ + dz * nl), dist = Math.hypot(wx, wz), cl = BRAD + .046;
+    if (dist < cl && dist > 1e-5) { const m = cl - dist; if (canPush(b, wx / dist * m, wz / dist * m)) pushBottle(b, wx / dist * m, wz / dist * m); }
+    b.aside = sg; return;
+  }
+  const side = b.aside || sg, clear = BRAD + ARM.T + .006;
+  if (Math.abs(s) < clear || sg !== side) {
+    const m = side * clear - s;
+    if (Math.abs(m) > .5 || !canPush(b, -dz * m, dx * m)) { b.aside = sg; return; }
+    pushBottle(b, -dz * m, dx * m);
+  } else b.aside = side;
+}
+
+// ---------------------------------------------------------------- per-frame update
+function update(dt) {
+  frame++;
+  const live = S.mode !== 'over';
+  beltMul = live ? Math.min(1, beltMul + dt * 3) : Math.max(0, beltMul - dt * 2.2);
+  vBase += (speedOf(diffMade()) - vBase) * Math.min(1, dt * 2.5);
+  const made = diffMade(), warm = made >= 5 ? 1 : .55 + .45 * made / 5;
+  // the first bottle of a run is fed quickly until it is ~3 u from the split; from there the warm-up speed applies
+  let feed = 1;
+  if (S.mode === 'play' && !runCrossed) { let lead = -1; for (const b of bottles) if (b.phase === 'trunk' && !b.free && b.d > lead) lead = b.d; if (lead >= 0 && lead < TL - 3.0) feed = 2.4; }
+  feedMul += (feed - feedMul) * Math.min(1, dt * 7);
+  const vT = vBase * warm * beltMul * feedMul, vB = vBase * beltMul;
+  beltTexT.offset.y += vT * dt / BT; beltTexB.offset.y += vB * dt / BT;
+  for (let k = 0; k < 2; k++) chev[k].material.map.offset.y += (1.6 + vB * .5) * dt / .5;
+  laneChev.offset.y += (1.6 + vB * .5) * dt / .5;
+
+  if (live) { spawnT -= dt; if (spawnT <= 0) { spawn(); spawnT = gapOf(made); } }
+  if (S.mode === 'attract' || S.mode === 'demo' || (FAILAT && S.mode === 'play')) {
+    let nx = null; for (const b of bottles) if (b.phase === 'trunk' && !b.free && (!nx || b.d > nx.d)) nx = b;
+    const want = nx && (FAILAT && S.mode === 'play' && S.made >= FAILAT - 1 ? 1 - nx.c : nx.c);
+    if (nx && want !== S.side && TL - nx.d < nx.ap * Math.max(1, vT / 3)) setSide(1 - S.side, false);
+  }
+
+  // bottles
+  let dead = 0;
+  for (const b of bottles) {
+    if (b.phase === 'vanish') { b.vt += dt; const q = Math.min(1, b.vt / .24); b.vs = 1 - q * q; b.pos.y = q * .25; if (q >= 1) { b.dead = true; dead++; } continue; }
+    if (b.phase === 'trunk') {
+      b.d += vT * dt;
+      if (b.d >= TL) { b.phase = 'branch'; b.k = S.side; b.bd = b.d - TL; if (S.mode === 'play' && !b.free) runCrossed++; }
+      else { _pp.set(0, 0, Z0 + b.d); b.head = 0; b.pitch = Math.sin(t * 21 + b.id) * .012 * beltMul; b.roll = Math.sin(t * 17 + b.id * 2) * .012 * beltMul; }
+    }
+    if (b.phase === 'branch') {
+      b.bd += vB * dt;
+      const p = paths[b.k];
+      along(p, Math.min(b.bd, p.len), _pt); const dh = (_pt.h - b.head) / Math.max(dt, 1e-3);
+      _pp.set(_pt.x, 0, _pt.z); b.head = _pt.h;
+      b.roll = lerp(b.roll, clamp(dh * .035, -.11, .11), Math.min(1, dt * 9)); b.pitch = lerp(b.pitch, 0, Math.min(1, dt * 8));
+      b.spin += dh * dt * .35;
+    }
+    if (b.phase === 'trunk' || b.phase === 'branch') {
+      if (b.pos.z > -1.2 || b.kick.lengthSq() > 1e-6) armCollide(b, _pp, dt);
+      b.pos.copy(_pp).add(b.kick);
+      if (b.phase === 'branch' && b.bd >= paths[b.k].len) launch(b);
+    }
+    // wobble spring (from paddle kicks)
+    b.wrv += (-b.wr * 110 - b.wrv * 9) * dt; b.wr = clamp(b.wr + b.wrv * dt, -.3, .3);
+    b.wpv += (-b.wp * 110 - b.wpv * 9) * dt; b.wp = clamp(b.wp + b.wpv * dt, -.3, .3);
+    if (b.phase === 'fly') {
+      // a case that is not on the table yet (parked, about to drop in): the bottle hangs at the top of its arc for a beat
+      b.fs = Math.min(b.crate.state === 'parked' ? .8 : 9, b.fs + dt / .36); const s = Math.min(1, b.fs);
+      slotWorld(b.crate, b.slot, _tw);
+      b.pos.lerpVectors(b.p0, _tw, s); b.pos.y = lerp(b.p0.y, _tw.y, s * s) + Math.sin(Math.PI * s) * .32;
+      const ps = clamp((s - .15) / .85, 0, 1); b.pitch = Math.sin(Math.PI * Math.min(1, ps * 1.15)) * .4; b.roll *= .9;
+      b.head = lerp(b.h0, PHI[b.crate.k] + b.yawEnd, s);
+      if (b.fs >= 1) land(b);
+    }
+    if (b.phase === 'crate') { const a = t - b.landT; b.sq = 1 - .17 * Math.exp(-9 * a) * Math.cos(21 * a); b.pitch = Math.sin(a * 26) * .1 * Math.exp(-7 * a); }
+  }
+  if (dead) for (let i = bottles.length - 1; i >= 0; i--) if (bottles[i].dead) bottles.splice(i, 1);
+  // cases: a full one is pushed out along the roller bed; once it has cleared, the fresh one drops in low and settles
+  for (let k = 0; k < 2; k++) {
+    const cs = crates[k];
+    for (const c of cs) {
+      const o = cs[0] === c ? cs[1] : cs[0];
+      if (c.state === 'home' && c.landed >= 6) { c.state = 'ship'; c.t = 0; }
+      if (c.state === 'ship') {
+        c.t += dt; const out = k ? 1 : -1, dx = shipDist(c); homePos(k, c.g.position);
+        c.g.position.x += out * CS * dx; c.g.position.z -= SN * dx;
+        if (dx > 6.5) { c.state = 'parked'; c.reserved = 0; c.landed = 0; c.alarm = 0; c.outline.visible = c.pool.visible = false; for (let i = bottles.length - 1; i >= 0; i--) if (bottles[i].crate === c && bottles[i].phase === 'crate') bottles.splice(i, 1); placeCrate(c); }
+      } else if (c.state === 'drop') {
+        c.t += dt; const s = Math.min(1, c.t / DROP_T); homePos(k, c.g.position);
+        c.g.position.y += DROP_H * (1 - s * s);
+        if (s >= 1) {
+          c.state = 'home'; c.sqT = t; c.tiltV = (Math.random() < .5 ? -1 : 1) * rnd(1.1, 1.6);
+          if (!preroll) { for (const sx of [-1, 1]) burst(_tw.copy(c.g.position).add(_hp.set(sx * CS * .5, .04, -sx * SN * .5 * (k ? 1 : -1))), DUST, 5, .9, .5); tone(88, .14, 'sine', .16, 52); }
+        }
+      } else if (c.state === 'parked' && (o.state === 'parked' || (o.state === 'ship' && shipDist(o) >= SHIP_CLEAR))) { c.state = 'drop'; c.t = 0; c.g.visible = true; }
+      // settle: a damped rock after the drop, squash on every landing, a warm-white catch flash, amber alarm on a wrong drop
+      c.tiltV += (-c.tilt * 320 - c.tiltV * 13) * dt; c.tilt += c.tiltV * dt;
+      c.g.rotation.set(0, PHI[k], c.tilt * .05, 'YXZ');
+      const a = t - c.sqT, sq = a < 1.2 ? .055 * Math.exp(-8 * a) * Math.cos(24 * a) : 0;
+      c.g.scale.set(1 + sq * .5, 1 - sq, 1 + sq * .5);
+      c.flash = Math.max(0, c.flash - dt * 2.6); if (c.alarm) c.alarm += dt;
+      const pulse = c.alarm ? .5 + .5 * Math.sin(c.alarm * 13) : 0;
+      c.fs.material.opacity = c.alarm ? .2 + .25 * pulse : c.flash * .8; c.fs.material.color.copy(c.alarm ? AMBER : SUCC[k]);
+      if (c.alarm) { c.outline.material.color.copy(AMBER).lerp(WHITE, .25 + pulse * .45); c.outline.userData.halo.material.opacity = .35 + .45 * pulse; c.pool.material.opacity = .3 + .5 * pulse; }
+      // open-side rim light on the case that is receiving, briefly whiter on a catch
+      const openT = k === S.side && (c.state === 'home' || c.state === 'drop') && S.mode !== 'over' ? 1 : 0;
+      c.open = lerp(c.open, openT, Math.min(1, dt * 14));
+      c.rim.material.opacity = Math.min(1, c.open * (k ? .62 : .46) + c.flash * .5); c.rim.material.color.copy(COLS[k]).lerp(WHITE, (k ? .22 : 0) + c.flash * .6);
+      c.rim.visible = c.rim.material.opacity > .01; c.fs.visible = c.fs.material.opacity > .01;
+      // contact shadow on the roller bed follows the case, fades while it is in the air or shipping out
+      homePos(k, _hp); const off = Math.hypot(c.g.position.x - _hp.x, c.g.position.z - _hp.z), hgt = c.g.position.y - TABLE_Y;
+      c.ao.visible = c.g.visible; c.ao.position.set(c.g.position.x, TABLE_Y + .004, c.g.position.z); c.ao.rotation.y = PHI[k];
+      c.ao.material.opacity = .6 * clamp(1 - hgt / .8, 0, 1) * clamp(1 - off / .9, 0, 1);
+    }
+  }
+  // diverter: a stiff, near-critically damped swing (~65 ms), motion ghosts while it moves, LED arrow running to the hub
+  if (armSide !== S.side) {
+    const plan = armPlan(vT);
+    if (plan === 'swing') { armSide = S.side; swing(); }
+    else if (plan === 'snap') { snapFrom = flapAng; snapT = 0; armSide = S.side; flapAng = (armSide === 1 ? 1 : -1) * flap.userData.alpha; flapVel = Math.sign(flapAng - snapFrom) * 2.5; }
+  }
+  snapT += dt;
+  const target = (armSide === 1 ? 1 : -1) * flap.userData.alpha;
+  for (let n = Math.ceil(dt * 480), h = dt / Math.max(1, n), i = 0; i < n; i++) { flapVel += ((target - flapAng) * 2000 - flapVel * 72) * h; flapAng += flapVel * h; }
+  flap.userData.arm.rotation.y = flapAng;
+  const sp = Math.abs(flapVel);
+  const sm = snapT < .1 ? 1 - snapT / .1 : 0;   // after a one-frame snap the ghosts smear back along the arc it jumped
+  const GH = flap.userData.ghosts;
+  for (let i = 0; i < GH.length; i++) {
+    const g = GH[i]; let o = clamp((sp - 1.2) / 9, 0, 1) * g.userData.w, ang = flapAng - flapVel * g.userData.lag;
+    if (sm > 0) { const so = sm * GHOST_O[i]; if (so > o) { o = so; ang = flapAng + (snapFrom - flapAng) * GHOST_F[i] * sm; } }
+    g.material.opacity = o; g.visible = o > .01; g.rotation.y = ang;
+  }
+  ledPulse = Math.max(0, ledPulse - dt * 3);
+  flap.userData.arrowTex.offset.x += dt * (1.3 + ledPulse * 4);
+  flap.userData.ledMat.opacity = .82 + .18 * ledPulse;
+  lampGlow.scale.setScalar(.5 + Math.sin(t * 6) * .04 + ledPulse * .25);
+  // open-side lights: LED rails, chevrons, table strip
+  ledBoost = Math.max(0, ledBoost - dt * .9); signBoost = Math.max(0, signBoost - dt * .7);
+  for (let k = 0; k < 2; k++) {
+    const open = k === S.side ? 1 : 0;
+    _c.copy(LED_OFF).lerp(LEDC[k], open);
+    if (ledBoost > 0) _c.lerp(CREAM, Math.sin(ledBoost * Math.PI) * .8);
+    mLed[k].color.lerp(_c, Math.min(1, dt * 18));
+    const m = chev[k].material, f = Math.min(1, dt * 14); m.opacity = lerp(m.opacity, open * (S.mode === 'over' ? .25 : 1), f);
+    const pm = chev[k].userData.pool.material; pm.opacity = lerp(pm.opacity, open * (S.mode === 'over' ? .12 : .55), f);
+    chev[k].visible = m.opacity > .01; chev[k].userData.pool.visible = pm.opacity > .01;
+    const lm = lanes[k].material; lm.opacity = lerp(lm.opacity, open * (S.mode === 'over' ? .2 : .86 + .14 * ledPulse), f); lanes[k].visible = lm.opacity > .01;
+    // the closed branch's belt dims a little and cools, the open one stays fully lit
+    _c.setRGB(1, 1, 1).lerp(_c2.setRGB(.5, .53, .6), 1 - open); mBeltBr[k].color.lerp(_c, f);
+  }
+  signGlow.material.opacity = .22 + signBoost * .35;
+  // curtain strips swing as bottles push through
+  const ang = curtain.userData.ang;
+  for (let i = 0; i < 7; i++) {
+    const x = -.33 + i * .11; let push = 0;
+    for (const b of bottles) if (b.phase === 'trunk') { const dz = b.pos.z - CURT; if (dz > -.35 && dz < .45 && Math.abs(b.pos.x - x) < .24) push = Math.max(push, (1 - Math.abs(dz - .05) / .45) * 1.1 * (1 - Math.abs(b.pos.x - x) / .3)); }
+    ang[i] = lerp(ang[i], push, Math.min(1, dt * (push > ang[i] ? 18 : 5)));
+    _o.position.set(x, 1.27, CURT + .02); _o.rotation.set(-ang[i] + Math.sin(t * 2.3 + i) * .015, 0, 0); _o.scale.set(1, 1, 1); _o.updateMatrix(); curtain.setMatrixAt(i, _o.matrix);
+  }
+  curtain.instanceMatrix.needsUpdate = true;
+  updateRobots(S.mode === 'play' ? dt * .7 : dt);
+  // particles
+  const P = parts.userData.p, pa = parts.geometry.attributes.position, ca = parts.geometry.attributes.color;
+  for (let i = P.length - 1; i >= 0; i--) { const q = P[i]; q.age += dt; if (q.age > q.life) { P.splice(i, 1); continue; } q.vy -= 6 * dt; q.x += q.vx * dt; q.y += q.vy * dt; q.z += q.vz * dt; }
+  for (let i = 0; i < PMAX; i++) {
+    const q = P[i]; if (!q) { pa.setXYZ(i, 0, -99, 0); ca.setXYZ(i, 0, 0, 0); continue; }
+    const f = 1 - q.age / q.life; pa.setXYZ(i, q.x, q.y, q.z); ca.setXYZ(i, q.r * f, q.g * f, q.b * f);
+  }
+  pa.needsUpdate = true; ca.needsUpdate = true;
+}
+
+// write every bottle into the instanced meshes
+const _q = new THREE.Quaternion(), _q0 = new THREE.Quaternion(), _e = new THREE.Euler(0, 0, 0, 'YXZ'), _sc = new V3(), _mm = new THREE.Matrix4(), _bl = new THREE.Matrix4();
+const _hullS = new THREE.Matrix4().makeScale(1.075, 1.025, 1.075);
+function writeInstances() {
+  const n = NB; n[0] = n[1] = 0; let nb = 0;
+  for (const b of bottles) {
+    const set = IM[b.c], i = n[b.c]++; if (i >= IMAX) continue;
+    const bul = (1 + (1 - b.sq) * .45) * b.vs;
+    if (b.phase === 'crate') {
+      _e.set(b.pitch, b.yawEnd, 0, 'YXZ'); _q.setFromEuler(_e); _sc.set(bul, b.sq, bul);
+      _mm.compose(slotLocal(b.crate, b.slot, _slot), _q, _sc); _mm.premultiply(b.crate.g.matrixWorld);
+    } else {
+      _e.set(b.pitch + b.wp, b.head + b.spin, b.roll + b.wr, 'YXZ'); _q.setFromEuler(_e); _sc.set(bul, b.sq * b.vs, bul); _mm.compose(b.pos, _q, _sc);
+      if (b.phase !== 'fly' || b.fs < .3) {
+        const a = b.phase === 'fly' ? 1 - b.fs / .3 : 1, s = .5 * (b.phase === 'trunk' && b.pos.z < CURT ? 0 : 1) * a * b.vs;
+        if (s > 0) { _bl.compose(_bs.set(b.pos.x, .003, b.pos.z + .03), _q0, _sc.set(s * 1.05 * BS, 1, s * 1.05 * BS)); blobIM.setMatrixAt(nb++, _bl); }
+      }
+    }
+    set.body.setMatrixAt(i, _mm); set.lid.setMatrixAt(i, _mm); set.ring.setMatrixAt(i, _mm);
+    if (b === failBottle) { failHull.matrix.multiplyMatrices(_mm, _hullS); failHull.visible = true; }
+  }
+  for (let k = 0; k < 2; k++) { const s = IM[k]; s.body.count = s.lid.count = s.ring.count = Math.min(IMAX, n[k]); s.body.instanceMatrix.needsUpdate = s.lid.instanceMatrix.needsUpdate = s.ring.instanceMatrix.needsUpdate = true; }
+  blobIM.count = nb; blobIM.instanceMatrix.needsUpdate = true;
+  if (failBottle) { const pz = .5 + .5 * Math.sin(performance.now() / 1000 * 13); failHull.material.opacity = .6 + .4 * pz; failHull.material.color.copy(AMBER).lerp(WHITE, pz * .6); }
+}
+
+// ---------------------------------------------------------------- camera (with an eased close-up on the case after a wrong drop)
+const _cp = new V3(), _cl = new V3();
+function placeCamera(dt, now) {
+  shake = Math.max(0, shake - dt); punch = Math.max(0, punch - dt * 1.4);
+  if (S.mode === 'over' && failCrate) failBlend = Math.min(1, (now - overReal) / 650);
+  else failBlend = Math.max(0, failBlend - dt * 2.4);
+  const f = failBlend * failBlend * (3 - 2 * failBlend);
+  const sk = shake * shake * .9, sway = 1 - f;
+  _cp.lerpVectors(CAM.pos, failPos, f); _cl.lerpVectors(CAM.look, failLook, f);
+  _cp.x += Math.sin(t * .23) * .06 * sway + rnd(-sk, sk); _cp.y += Math.sin(t * .31) * .03 * sway + rnd(-sk, sk);
+  _cl.x += rnd(-sk, sk) * .5;
+  camera.position.copy(_cp); camera.lookAt(_cl);
+  const pf = Math.sin(Math.min(1, punch) * Math.PI) * .8;
+  if (Math.abs(camera.fov - (CAM.fov - pf)) > .001) { camera.fov = CAM.fov - pf; camera.updateProjectionMatrix(); }
+}
+
+// ---------------------------------------------------------------- loop (slow motion during the fail close-up; adaptive resolution on weak GPUs)
+let last = 0, readyLogged = false; let TS = Q.has('ts') ? clamp(+Q.get('ts') || 1, .05, 4) : 1;
+const perf = { t0: 0, n: 0, acc: 0 };
+// Adaptive resolution: measured from the first ~0.7 s, in 60-frame windows. Slow frames step the ratio down
+// (2 -> 1.5 -> 1.25) and lock it; a device that holds a full frame rate (under 12 ms per frame on a 120 Hz screen,
+// or a steady 60 fps with no hitches) is stepped up once to the full ratio, and back down for good if that hurts.
+function adaptRes(ms, frameMs) {
+  if (SOFT_GL || Q.has('dpr')) return;
+  if (!perf.t0) { perf.t0 = ms + 700; return; }
+  if (ms < perf.t0) return;
+  perf.n++; perf.acc += frameMs; perf.max = Math.max(perf.max || 0, frameMs);
+  if (perf.n < 60) return;
+  const avg = perf.acc / perf.n, mx = perf.max; perf.n = 0; perf.acc = 0; perf.max = 0;
+  const set = (d) => { DPR = d; renderer.setPixelRatio(DPR); fit(); perf.t0 = ms + 600; };
+  if (avg > 20 && DPR > 1.25) { perf.locked = true; set(DPR > 1.5 ? 1.5 : 1.25); }
+  else if (!perf.locked && !perf.raised && DPR < DPR_MAX && (avg < 12 || (avg < 17.4 && mx < 24))) { perf.raised = true; set(DPR_MAX); }
+}
+function loop(ms) {
+  const raw = last ? (ms - last) / 1000 : .016; last = ms;
+  let slow = 1;
+  if (S.mode === 'over') { const k = (ms - overReal) / 1000; slow = k < .7 ? .3 : Math.min(1, .3 + (k - .7) * 1.6); }
+  const dt = Math.min(.05, raw) * TS * slow; t += dt;
+  if (innerWidth !== renderer.domElement.clientWidth || innerHeight !== renderer.domElement.clientHeight) fit();
+  update(dt);
+  for (const cs of crates) for (const c of cs) c.g.updateMatrixWorld();
+  writeInstances();
+  placeCamera(dt, ms);
+  renderer.render(scene, camera);
+  adaptRes(ms, raw * 1000);
+  const st = window.__state; st.score = S.score; st.alive = S.alive; st.spawned = S.spawned; st.started = S.started;
+  if (!readyLogged) {
+    readyLogged = true; BOOT.first = performance.now() - BOOT.t0; document.getElementById('fade').classList.add('off'); console.log('ready');
+    // the start card rises in over the first live frame (it was held back while the hall was loading)
+    if (S.mode === 'attract' && !pendingStart) { hud.start.classList.remove('boot'); void hud.start.offsetWidth; hud.start.classList.remove('off'); }
+    if (pendingStart && S.mode === 'attract') { const b = hud.start.querySelector('.btn'); b.textContent = 'Tap to start'; b.classList.remove('wait'); start(); }
+  }
+  requestAnimationFrame(loop);
+}
+window.__state = { score: 0, alive: true, spawned: 0, started: false };
+window.__boot = BOOT;
+window.__dbg = () => `${S.mode} t=${t.toFixed(2)} made=${S.made} n=${bottles.length} fb=${failBlend.toFixed(2)}`;
+// ?dbg=1: internals for headless mechanics tests (no effect on play)
+if (Q.has('dbg')) window.__dbg = { S, bottles, update, flip, start, TL, VZ, ARM, BOT, shipDist, SHIP_CLEAR, get crates() { return crates; }, get t() { return t; }, set t(v) { t = v; },
+  get flapAng() { return flapAng; }, set ts(v) { TS = v; }, set punch(v) { punch = v; }, get renderer() { return renderer; }, get armSide() { return armSide; }, get alpha() { return flap.userData.alpha; } };
+window.__info = () => ({ calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, geometries: renderer.info.memory.geometries, textures: renderer.info.memory.textures, dpr: DPR });
+init();
+</script>
+</body>
+</html>
