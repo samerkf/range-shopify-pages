@@ -1568,5 +1568,35 @@ async function init() {
 }
 init();
 </script>
+
+<!-- Back to the designs page (Samer, 2 Dec). A classic script runs before the game's module, so its
+     capture listener sees taps first and keeps a tap on the button from also counting as a game tap. -->
+<a id="rp-back" href="../" aria-label="Back to all designs">&#8249;&nbsp;Back</a>
+<style>
+  #rp-back { position:fixed; top:calc(env(safe-area-inset-top) + 14px); right:14px; z-index:2147483000; display:flex; align-items:center;
+    height:34px; padding:0 14px 0 11px; border-radius:999px; background:rgba(255,255,255,.92); color:#1f2147; text-decoration:none;
+    font:700 14px/1 "Figtree", system-ui, sans-serif; box-shadow:0 2px 10px rgba(15,16,40,.18); -webkit-tap-highlight-color:transparent; }
+  #rp-back:active { transform:scale(.96); }
+  .rp-back-link { display:block; margin-top:12px; text-align:center; color:#6b6e8f; font:600 14px/1.2 "Figtree", system-ui, sans-serif; text-decoration:none; }
+</style>
+<script>
+(function () {
+  function onBack(e) { return e.target && e.target.closest && e.target.closest("#rp-back, .rp-back-link"); }
+  ["pointerdown", "pointerup", "touchstart", "touchend", "mousedown", "mouseup", "click", "keydown"].forEach(function (t) {
+    window.addEventListener(t, function (e) { if (onBack(e)) { e.stopImmediatePropagation(); if (t === "click") { e.preventDefault(); location.href = "../"; } } }, { capture: true, passive: false });
+  });
+  // a second way back on the game-over card, whatever it is called in each design
+  var seen = new WeakSet();
+  setInterval(function () {
+    document.querySelectorAll("*").forEach(function (el) {
+      if (seen.has(el) || el.children.length > 0) return;
+      if (/^\s*game over\s*$/i.test(el.textContent || "")) {
+        seen.add(el); var card = el.parentElement; if (!card || card.querySelector(".rp-back-link")) return;
+        var a = document.createElement("a"); a.className = "rp-back-link"; a.href = "../"; a.textContent = "Back to all designs"; card.appendChild(a);
+      }
+    });
+  }, 700);
+})();
+</script>
 </body>
 </html>
